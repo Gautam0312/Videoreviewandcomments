@@ -38,6 +38,9 @@
   .b-pending_review{background:#64748b}.b-in_review{background:#2563eb}.b-reviewed{background:#0891b2}
   .b-in_fix{background:#d97706}.b-fixed{background:#7c3aed}.b-in_validation{background:#2563eb}
   .b-signed_off{background:#16a34a}
+  .b-pending_peer_review{background:#64748b}.b-in_peer_review{background:#0d9488}
+  .b-peer_reviewed{background:#0891b2}.b-peer_returned{background:#b45309}.b-in_peer_fix{background:#d97706}
+  .peer-badge{background:#7c3aed;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;margin-right:6px;vertical-align:middle}
   .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;background:#fff;padding:12px 18px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.1)}
   .layout{display:flex;gap:16px;align-items:flex-start}
   .video-col{flex:2;min-width:0}
@@ -45,19 +48,20 @@
   video{width:100%;max-height:60vh;background:#000;border-radius:8px}
   .comment-card{border:1px solid #e5e7eb;border-radius:8px;padding:10px;margin-bottom:10px;background:#fafafa}
   .comment-card.resolved{background:#f0fdf4;border-color:#bbf7d0}
+  .comment-card.notbug{background:#fef9c3;border-color:#facc15}
   .comment-text{font-size:16px;font-weight:600;color:#111;line-height:1.4;margin-bottom:8px;overflow-wrap:break-word;word-wrap:break-word}
   .comment-thumb-wrap{margin:6px 0}
   .comment-thumb-label{font-size:11px;color:#888;margin-bottom:3px}
-  .comment-thumb{width:180px;max-width:100%;border-radius:6px;cursor:zoom-in;border:1px solid #ddd}
+  .comment-thumb{width:180px;max-width:100%;min-height:40px;border-radius:6px;cursor:zoom-in;border:1px solid #ddd;background:#f3f4f6}
   .meta{font-size:12px;color:#666;overflow-wrap:break-word;word-wrap:break-word}
   .entry-box{display:flex;gap:8px;margin-bottom:14px;align-items:flex-start;background:#fff;padding:10px;border-radius:8px;border:1px solid #e5e7eb}
   .obs-card{background:#fff7ed;border:1px solid #f59e0b;border-radius:6px;padding:8px;margin-bottom:8px}
   .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:50}
-  .modal{background:#fff;padding:20px;border-radius:8px;max-width:500px;width:90%}
+  .modal{background:#fff;padding:20px;border-radius:8px;max-width:520px;width:90%}
   .lightbox-bg{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:200;cursor:zoom-out}
   .lightbox-bg img{max-width:90%;max-height:90%;border-radius:8px}
-  .center-card{max-width:480px;margin:60px auto;background:#fff;padding:24px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
-  .role-btn{flex:1;padding:16px;text-align:center;border:2px solid #ddd;border-radius:8px;cursor:pointer}
+  .center-card{max-width:520px;margin:60px auto;background:#fff;padding:24px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+  .role-btn{flex:1;padding:16px 8px;text-align:center;border:2px solid #ddd;border-radius:8px;cursor:pointer;font-size:14px}
   .role-btn.active{border-color:#2563eb;background:#eff6ff}
   .toast{position:fixed;bottom:20px;right:20px;background:#111;color:#fff;padding:10px 16px;border-radius:6px;z-index:100;opacity:.95}
   .lockmsg{color:#b91c1c;font-weight:600}
@@ -67,11 +71,14 @@
   .filter-row > div{flex:1;min-width:160px}
   .resolved-section{margin-top:16px;background:#fff;border-radius:8px;padding:12px;border:1px solid #e5e7eb}
   .resolved-section h3{color:#166534}
+  .info-box{background:#eff6ff;border:1px solid #93c5fd;border-radius:8px;padding:12px;margin-bottom:14px;font-size:13px;color:#1e3a8a}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .chip{background:#eef2f7;border-radius:14px;padding:4px 12px;font-size:12px;color:#334155}
   .flow-box{border:2px solid #2563eb;border-radius:8px;padding:10px 16px;background:#eff6ff;text-align:center;font-weight:600;min-width:200px}
   .flow-col{display:flex;flex-direction:column;align-items:center;gap:4px}
   .flow-arrow{font-size:22px;color:#2563eb}
   .flow-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff;padding:20px;border-radius:8px;overflow-x:auto}
-  .flow-note{font-size:12px;color:#666;max-width:220px;text-align:center}
+  .flow-note{font-size:12px;color:#666;max-width:240px;text-align:center}
   .perm-table td, .perm-table th{font-size:13px}
   .audit-row td{font-size:13px;overflow-wrap:break-word;word-wrap:break-word}
   .audit-action{font-weight:600;color:#1d4ed8}
@@ -84,8 +91,9 @@
 /* ============== STATE ============== */
 let state = { videos: [], __lastModified: null };
 let fileHandle = null;
+let dirHandle = null;
 let useLocalStorageFallback = false;
-let currentUser = { name:'', role:'' };
+let currentUser = { name:'', role:'' };   // 'reviewer' | 'developer' | 'peer'
 let screen = 'init';
 let prevScreen = 'dashboard';
 let activeVideoId = null;
@@ -96,20 +104,57 @@ let activeCommentIndex = 0;
 
 let videoSrcCache = {};
 let videoTimeCache = {};
-function cacheKey(v) { return v.id + '_r' + v.round; }
+let videoFileCache = {};
+let imgCache = {};
+let archiveCache = {};
+let releaseKind = null;
+let decisionVideoId = null;
+
+const ARCHIVE_FILE = 'signed-off-archive.json';
+
+function cacheKey(v) { return v.id + '_r' + v.round + '_' + (v.videoFile || ''); }
 
 let statusFilters = { app:'', status:'', videoSearch:'' };
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const nowStr = () => new Date().toLocaleString();
 
-/* ============== TEXT HELPERS ============== */
+const PEER_STATUSES = ['pending_peer_review','in_peer_review','peer_reviewed','peer_returned','in_peer_fix'];
+
+/* ============== TEXT / LABEL HELPERS ============== */
 function truncateText(text, maxLen) {
   if (!text || text.length <= maxLen) return text;
   const cut = text.slice(0, maxLen);
   const lastSpace = cut.lastIndexOf(' ');
   const safeCut = lastSpace > 0 ? cut.slice(0, lastSpace) : cut;
   return safeCut.trim() + '...';
+}
+function roleLabel(role) { return role === 'peer' ? 'peer reviewer' : role; }
+function statusLabel(v) {
+  const val = v.peerPhase === 'validation';
+  switch (v.status) {
+    case 'pending_peer_review': return val ? 'pending peer validation' : 'pending peer review';
+    case 'in_peer_review': return val ? 'in peer validation' : 'in peer review';
+    case 'peer_reviewed': return 'awaiting peer decision';
+    case 'peer_returned': return 'returned to developer';
+    case 'in_peer_fix': return 'peer fixes in progress';
+    default: return v.status.replace(/_/g, ' ');
+  }
+}
+function originBadge(c) { return c.origin === 'peer' ? '<span class="peer-badge">Peer</span>' : ''; }
+function isPeerConflict(v) { return currentUser.name === v.addedBy || currentUser.name === v.lastFixedBy; }
+function safeName(s) { return (s || '').replace(/[\\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim(); }
+function editedInfo(c) { return c.editedAt ? ` (edited ${c.editedAt}${c.editedBy ? ' by ' + c.editedBy : ''})` : ''; }
+
+function videoStats(v) {
+  if (v.archived && v.stats) return v.stats;
+  const rounds = {};
+  (v.comments || []).forEach(c => {
+    if (!rounds[c.round]) rounds[c.round] = { logged: 0, fixed: 0 };
+    rounds[c.round].logged++;
+    if (c.fixStatus === 'approved') rounds[c.round].fixed++;
+  });
+  return { rounds, peerCount: (v.comments || []).filter(c => c.origin === 'peer').length, total: (v.comments || []).length };
 }
 
 /* ============== WEBP SUPPORT + JPEG FALLBACK ============== */
@@ -119,8 +164,7 @@ function supportsWebP() {
   try {
     const testCanvas = document.createElement('canvas');
     testCanvas.width = 1; testCanvas.height = 1;
-    const dataUrl = testCanvas.toDataURL('image/webp', 0.8);
-    webpSupported = dataUrl.indexOf('data:image/webp') === 0;
+    webpSupported = testCanvas.toDataURL('image/webp', 0.8).indexOf('data:image/webp') === 0;
   } catch (e) { webpSupported = false; }
   return webpSupported;
 }
@@ -138,23 +182,193 @@ function logAudit(v, action, details) {
   });
 }
 
-/* ============== PERSISTENCE ============== */
-async function pickFile(create) {
+/* =========================================================
+   FOLDER STORAGE
+   ========================================================= */
+async function writeToFolder(sub, fileName, blob) {
+  const d = await dirHandle.getDirectoryHandle(sub, { create: true });
+  const fh = await d.getFileHandle(fileName, { create: true });
+  const w = await fh.createWritable();
+  await w.write(blob);
+  await w.close();
+  return sub + '/' + fileName;
+}
+async function readFromFolder(path) {
+  const parts = path.split('/');
+  const d = await dirHandle.getDirectoryHandle(parts[0]);
+  const fh = await d.getFileHandle(parts.slice(1).join('/'));
+  return fh.getFile();
+}
+async function fileExists(dir, name) {
+  try { await dir.getFileHandle(name); return true; } catch (e) { return false; }
+}
+
+/* Image names follow the video naming convention:
+   "Application - Video Name - R<release> - <m>m<ss>s - Reviewer|Peer.webp" */
+function releaseLabelForComment(v, isPeer) {
+  const r = v.round || 1;
+  return 'R' + (isPeer && v.peerPhase === 'validation' ? r + 1 : r);
+}
+function imageBaseName(v, isPeer, time) {
+  const parts = [];
+  if (safeName(v.appName)) parts.push(safeName(v.appName));
+  parts.push(safeName(v.name) || 'video');
+  parts.push(releaseLabelForComment(v, isPeer));
+  const m = Math.floor(time / 60), s = Math.floor(time % 60);
+  parts.push(m + 'm' + String(s).padStart(2, '0') + 's');
+  parts.push(isPeer ? 'Peer' : 'Reviewer');
+  return parts.join(' - ');
+}
+async function storeImage(dataUrl, baseName) {
+  if (!dirHandle || !dataUrl || !dataUrl.startsWith('data:')) return dataUrl;
   try {
-    if (create) {
-      fileHandle = await window.showSaveFilePicker({
-        suggestedName: 'video-review-data.json',
-        types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
-      });
-      state = { videos: [], __lastModified: null };
-      await saveState();
+    const blob = await (await fetch(dataUrl)).blob();
+    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const dir = await dirHandle.getDirectoryHandle('images', { create: true });
+    let fname = baseName + '.' + ext, n = 2;
+    while (await fileExists(dir, fname)) { fname = baseName + ' (' + n + ').' + ext; n++; }
+    const path = await writeToFolder('images', fname, blob);
+    imgCache[path] = URL.createObjectURL(blob);
+    return path;
+  } catch (e) {
+    console.error('Image save failed, keeping embedded:', e);
+    return dataUrl;
+  }
+}
+function imgTag(c, cls) {
+  const s = c.screenshot || '';
+  if (s.startsWith('data:')) return `<img class="${cls}" src="${s}" data-action="viewScreenshot">`;
+  return `<img class="${cls}" src="${imgCache[s] || ''}" data-imgpath="${s}" data-action="viewScreenshot" alt="loading...">`;
+}
+function hydrateImages() {
+  if (!dirHandle) return;
+  document.querySelectorAll('img[data-imgpath]').forEach(async (img) => {
+    if (img.getAttribute('src')) return;
+    const p = img.dataset.imgpath;
+    if (imgCache[p]) { img.src = imgCache[p]; return; }
+    try {
+      const f = await readFromFolder(p);
+      imgCache[p] = URL.createObjectURL(f);
+      img.src = imgCache[p];
+    } catch (e) { img.alt = 'Image not found'; }
+  });
+}
+new MutationObserver(hydrateImages).observe(document.getElementById('app'), { childList: true, subtree: true });
+
+async function uploadVideoFile(file, appName, videoName, releaseRound) {
+  const parts = [];
+  if (safeName(appName)) parts.push(safeName(appName));
+  parts.push(safeName(videoName) || 'video');
+  parts.push('R' + releaseRound);
+  const base = parts.join(' - ');
+  const dir = await dirHandle.getDirectoryHandle('videos', { create: true });
+  let fname = base + '.mp4', n = 2;
+  while (await fileExists(dir, fname)) { fname = base + ' (v' + n + ').mp4'; n++; }
+  const path = await writeToFolder('videos', fname, file);
+  return { path, name: file.name, label: 'R' + releaseRound, releaseRound };
+}
+function attachVideoInfo(v, info) {
+  v.videoFile = info.path;
+  if (!v.videoHistory) v.videoHistory = [];
+  v.videoHistory.push({ path: info.path, originalName: info.name, by: currentUser.name, at: nowStr(), release: info.label });
+  logAudit(v, 'Video Uploaded', `${info.name} saved as ${info.path} (${info.label})`);
+}
+async function loadVideoFromFolder(v, videoEl) {
+  if (!v.videoFile || !dirHandle) return;
+  try {
+    if (!videoFileCache[v.videoFile]) {
+      const f = await readFromFolder(v.videoFile);
+      videoFileCache[v.videoFile] = URL.createObjectURL(f);
+    }
+    if (videoEl && !videoEl.getAttribute('src')) videoEl.src = videoFileCache[v.videoFile];
+  } catch (e) { toast('Could not load the uploaded video from the data folder'); }
+}
+
+/* =========================================================
+   SIGNED-OFF ARCHIVE
+   ========================================================= */
+async function readArchive() {
+  if (!dirHandle) return { videos: [] };
+  try {
+    const fh = await dirHandle.getFileHandle(ARCHIVE_FILE);
+    const text = await (await fh.getFile()).text();
+    const parsed = text ? JSON.parse(text) : { videos: [] };
+    if (!parsed.videos) parsed.videos = [];
+    return parsed;
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') return { videos: [] };
+    console.error('Archive read error:', e);
+    throw e;
+  }
+}
+async function writeArchive(obj) {
+  const fh = await dirHandle.getFileHandle(ARCHIVE_FILE, { create: true });
+  const w = await fh.createWritable();
+  await w.write(JSON.stringify(obj, null, 2));
+  await w.close();
+}
+async function archiveSignedOff(v) {
+  if (!dirHandle || v.archived) return false;
+  const arch = await readArchive();
+  const full = JSON.parse(JSON.stringify(v));
+  const i = arch.videos.findIndex(x => x.id === v.id);
+  if (i >= 0) arch.videos[i] = full; else arch.videos.push(full);
+  await writeArchive(arch);
+  const stub = {
+    id: v.id, appName: v.appName, name: v.name, status: 'signed_off', round: v.round,
+    lock: v.lock, addedBy: v.addedBy, addedAt: v.addedAt, durationSec: v.durationSec || null,
+    peerPhase: v.peerPhase, archived: true, signedOffAt: nowStr(), stats: videoStats(v),
+    comments: [], auditLog: []
+  };
+  const idx = state.videos.findIndex(x => x.id === v.id);
+  if (idx >= 0) state.videos[idx] = stub;
+  delete archiveCache[v.id];
+  await saveState();
+  return true;
+}
+/* Automatically archive any signed-off video still stored in the main file */
+async function autoArchiveAll() {
+  if (!dirHandle) return 0;
+  const targets = state.videos.filter(v => v.status === 'signed_off' && !v.archived);
+  let n = 0;
+  for (const v of targets) {
+    try { if (await archiveSignedOff(v)) n++; }
+    catch (e) { console.error('Auto-archive failed:', e); break; }
+  }
+  if (n) toast(`${n} signed-off video(s) moved to ${ARCHIVE_FILE}.`);
+  return n;
+}
+async function ensureArchive(id) {
+  const v = findVideo(id);
+  if (!v || !v.archived || archiveCache[id]) return;
+  try {
+    const arch = await readArchive();
+    const full = arch.videos.find(x => x.id === id);
+    if (full) archiveCache[id] = full; else toast('Archived details for this video were not found in ' + ARCHIVE_FILE);
+  } catch (e) { toast('Could not read ' + ARCHIVE_FILE); }
+}
+function getFull(id) { return archiveCache[id] || findVideo(id); }
+
+/* ============== PERSISTENCE ============== */
+async function pickFile(mode) {
+  try {
+    if (mode === 'folder') {
+      dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      fileHandle = await dirHandle.getFileHandle('video-review-data.json', { create: true });
+      await dirHandle.getDirectoryHandle('images', { create: true });
+      await dirHandle.getDirectoryHandle('videos', { create: true });
+      const f = await fileHandle.getFile();
+      if (f.size === 0) { state = { videos: [], __lastModified: null }; await saveState(); }
+      else await loadState();
+      toast('Data folder connected: ' + dirHandle.name);
     } else {
+      dirHandle = null;
       [fileHandle] = await window.showOpenFilePicker({
         types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
       });
       await loadState();
+      toast('Legacy file connected (images stay embedded): ' + fileHandle.name);
     }
-    toast('Data file connected: ' + fileHandle.name);
   } catch (e) {
     if (e.name !== 'AbortError') {
       useLocalStorageFallback = true;
@@ -169,9 +383,8 @@ async function loadState() {
   if (useLocalStorageFallback) {
     const saved = localStorage.getItem('vrt_data');
     if (saved) {
-      try {
-        state = JSON.parse(saved);
-      } catch (e) {
+      try { state = JSON.parse(saved); }
+      catch (e) {
         console.error('JSON parse error (localStorage):', e);
         toast('⚠️ Data appears corrupted — keeping last known good data in memory.');
       }
@@ -220,9 +433,7 @@ async function heartbeat() {
       try {
         const parsed = JSON.parse(saved);
         if (parsed.__lastModified !== state.__lastModified) { state = parsed; changed = true; }
-      } catch (e) {
-        console.error('JSON parse error (heartbeat, localStorage):', e);
-      }
+      } catch (e) { console.error('JSON parse error (heartbeat, localStorage):', e); }
     }
   } else if (fileHandle) {
     try {
@@ -236,8 +447,10 @@ async function heartbeat() {
   }
   if (!changed) return;
   toast('Synced latest changes from file');
-  if (screen === 'review') { renderCommentsPanel(); renderResolvedPanel(); }
+  if (screen === 'review' || screen === 'peer') { renderCommentsPanel(); renderResolvedPanel(); }
   else if (screen === 'fix') { renderFixPanel(); renderFixResolvedPanel(); }
+  else if (document.getElementById('modal') || document.getElementById('editNameModal') ||
+           document.getElementById('releaseModal') || document.getElementById('decisionModal')) { /* don't disturb open dialogs */ }
   else render();
 }
 setInterval(heartbeat, 4000);
@@ -271,18 +484,20 @@ screens.init = function () {
   document.getElementById('app').innerHTML = `
   <div class="center-card">
     <h2>Video Review Tool</h2>
-    <p class="small">Select your role, enter your name, and open your shared data file.</p>
-    <div class="flexgap" style="margin-bottom:16px">
-      <div class="role-btn ${currentUser.role==='reviewer'?'active':''}" data-action="pickRole" data-id="reviewer">Reviewer</div>
+    <p class="small">Select your role, enter your name, and select your shared data folder.</p>
+    <div class="flexgap" style="margin-bottom:16px;flex-wrap:nowrap">
       <div class="role-btn ${currentUser.role==='developer'?'active':''}" data-action="pickRole" data-id="developer">Developer</div>
+      <div class="role-btn ${currentUser.role==='peer'?'active':''}" data-action="pickRole" data-id="peer">Peer Reviewer</div>
+      <div class="role-btn ${currentUser.role==='reviewer'?'active':''}" data-action="pickRole" data-id="reviewer">Reviewer</div>
     </div>
     <label>Your Name <span style="color:#dc2626">*</span></label>
     <input type="text" id="userName" value="${currentUser.name}" placeholder="e.g. Priya" required>
     <div style="margin:16px 0">
-      <button class="secondary" style="width:100%" data-action="openDataFile">Open Existing Data File</button>
-      <p class="small" style="margin-top:6px">First time setup? <a href="#" data-action="createDataFile">Create a new data file</a> instead.</p>
+      <button class="secondary" style="width:100%" data-action="openDataFolder">Select Data Folder</button>
+      <p class="small" style="margin-top:6px">First time? Select an empty folder — the tool creates the data file plus <b>images</b> and <b>videos</b> subfolders in it (and a signed-off archive file once a video is signed off).</p>
+      <p class="small">Older setup? <a href="#" data-action="openLegacyFile">Open a single JSON file</a> (images stay embedded, no video upload, no archive).</p>
     </div>
-    <p class="small">${fileHandle ? 'Connected: ' + fileHandle.name : (useLocalStorageFallback ? 'Using local-storage fallback' : 'No file connected yet')}</p>
+    <p class="small">${dirHandle ? 'Connected folder: ' + dirHandle.name : (fileHandle ? 'Connected file: ' + fileHandle.name : (useLocalStorageFallback ? 'Using local-storage fallback' : 'No data source connected yet'))}</p>
     <button class="success" style="width:100%" data-action="enterApp" ${(!currentUser.role || !currentUser.name.trim() || (!fileHandle && !useLocalStorageFallback)) ? 'disabled' : ''}>Continue</button>
     <p class="small" style="text-align:center;margin-top:10px"><a href="#" data-action="openHowTo">How to use this tool</a></p>
   </div>`;
@@ -296,29 +511,30 @@ screens.init = function () {
 screens.dashboard = function () {
   const rows = state.videos.map(v => {
     const act = getAction(v);
-    const canEditName = currentUser.role === 'developer' && v.addedBy === currentUser.name;
+    const canEdit = currentUser.role === 'developer' && v.addedBy === currentUser.name && !v.archived;
     return `<tr>
       <td>${v.appName || 'NA'}</td>
       <td>${v.name}</td>
-      <td><span class="badge b-${v.status}">${v.status.replace('_',' ')}</span></td>
+      <td><span class="badge b-${v.status}">${statusLabel(v)}</span></td>
       <td>${v.round}</td>
-      <td>${v.lock && v.lock.role ? `<span class="lockmsg">🔒 ${v.lock.role} (${v.lock.by})</span>` : '—'}</td>
-      <td>${v.comments.length}</td>
+      <td>${v.lock && v.lock.role ? `<span class="lockmsg">🔒 ${roleLabel(v.lock.role)} (${v.lock.by})</span>` : '—'}</td>
+      <td>${videoStats(v).total}</td>
       <td>${v.addedBy} / ${v.addedAt}</td>
       <td class="flexgap">
         ${act.disabled ? `<button disabled>${act.label}</button>` : `<button data-action="${act.action}" data-id="${v.id}">${act.label}</button>`}
         <button class="secondary" data-action="openAuditTrail" data-id="${v.id}">Audit Trail</button>
-        ${canEditName ? `<button class="secondary" data-action="openEditName" data-id="${v.id}">Edit Name</button>` : ''}
+        ${canEdit ? `<button class="secondary" data-action="openEditName" data-id="${v.id}">Edit Details</button>` : ''}
       </td>
     </tr>`;
   }).join('');
   document.getElementById('app').innerHTML = `
   <div class="topbar">
-    <div><b>${currentUser.name}</b> — <span class="badge" style="background:#111">${currentUser.role}</span></div>
+    <div><b>${currentUser.name}</b> — <span class="badge" style="background:#111">${roleLabel(currentUser.role)}</span></div>
     <div class="flexgap">
       <button class="secondary" data-action="openHowTo">How to Use</button>
       <button class="secondary" data-action="openStatusDashboard">Status Overview</button>
       <button class="secondary" data-action="exportCsv">Export CSV</button>
+      ${dirHandle ? `<button class="secondary" data-action="migrateImages">Move Images to Folder</button>` : ''}
       <button class="secondary" data-action="refreshNow">Refresh</button>
       <button class="danger" data-action="logout">Switch User/Role</button>
     </div>
@@ -338,10 +554,15 @@ screens.dashboard = function () {
   </div>`;
 };
 
-/* ===== Status Overview with Filters ===== */
+/* ===== Status Overview (ALL videos, including archived ones) ===== */
 screens.statusDashboard = function () {
   const apps = [...new Set(state.videos.map(v => v.appName).filter(Boolean))];
   const statuses = [...new Set(state.videos.map(v => v.status))];
+
+  const counts = {};
+  state.videos.forEach(v => { const k = statusLabel(v); counts[k] = (counts[k] || 0) + 1; });
+  const chips = `<span class="chip"><b>${state.videos.length}</b> total</span>` +
+    Object.keys(counts).map(k => `<span class="chip"><b>${counts[k]}</b> ${k}</span>`).join('');
 
   let list = state.videos.slice();
   if (statusFilters.app) list = list.filter(v => v.appName === statusFilters.app);
@@ -349,18 +570,17 @@ screens.statusDashboard = function () {
   if (statusFilters.videoSearch) list = list.filter(v => v.name.toLowerCase().includes(statusFilters.videoSearch.toLowerCase()));
 
   const rows = list.map(v => {
-    const rounds = {};
-    v.comments.forEach(c => {
-      if (!rounds[c.round]) rounds[c.round] = { logged: 0, fixed: 0 };
-      rounds[c.round].logged++;
-      if (c.fixStatus === 'approved') rounds[c.round].fixed++;
-    });
-    const roundSummary = Object.keys(rounds).sort((a,b)=>a-b)
-      .map(r => `R${r}: ${rounds[r].fixed}/${rounds[r].logged} fixed`).join('<br>') || 'No comments yet';
+    const st = videoStats(v);
+    let roundSummary = Object.keys(st.rounds).sort((a,b)=>a-b)
+      .map(r => `R${r}: ${st.rounds[r].fixed}/${st.rounds[r].logged} fixed`).join('<br>') || 'No comments yet';
+    if (st.peerCount) roundSummary += `<br><span class="small">(includes ${st.peerCount} peer comment${st.peerCount>1?'s':''})</span>`;
     const duration = v.durationSec ? fmtTime(v.durationSec) : '—';
     let withWhom;
-    if (v.status === 'signed_off') withWhom = 'Signed Off ✅';
-    else if (v.lock && v.lock.role) withWhom = `With ${v.lock.role} (${v.lock.by})`;
+    if (v.status === 'signed_off') withWhom = 'Signed Off ✅' + (v.archived ? ' (archived)' : '');
+    else if (v.lock && v.lock.role) withWhom = `With ${roleLabel(v.lock.role)} (${v.lock.by})`;
+    else if (v.status === 'pending_peer_review') withWhom = 'With Peer Reviewer (not started)';
+    else if (v.status === 'peer_reviewed') withWhom = 'With Peer Reviewer (decision pending)';
+    else if (v.status === 'peer_returned') withWhom = 'With Developer (not started)';
     else if (v.status === 'pending_review') withWhom = 'With Reviewer (not started)';
     else if (v.status === 'reviewed') withWhom = 'With Developer (not started)';
     else if (v.status === 'fixed') withWhom = 'With Reviewer (not started)';
@@ -370,19 +590,20 @@ screens.statusDashboard = function () {
       <td>${v.name}</td>
       <td>${duration}</td>
       <td>${roundSummary}</td>
-      <td><span class="badge b-${v.status}">${v.status.replace('_',' ')}</span><br><span class="small">${withWhom}</span></td>
+      <td><span class="badge b-${v.status}">${statusLabel(v)}</span><br><span class="small">${withWhom}</span></td>
     </tr>`;
   }).join('');
 
   document.getElementById('app').innerHTML = `
   <div class="topbar">
-    <div><b>Status Overview</b> — ${currentUser.name} (${currentUser.role})</div>
+    <div><b>Status Overview</b> — ${currentUser.name} (${roleLabel(currentUser.role)})</div>
     <div class="flexgap">
       <button class="secondary" data-action="openHowTo">How to Use</button>
       <button class="secondary" data-action="backToDashboard">Back to Queue</button>
     </div>
   </div>
   <div style="background:#fff;padding:16px;border-radius:8px">
+    <div class="chips">${chips}</div>
     <div class="filter-row">
       <div>
         <label class="small">Application</label>
@@ -395,7 +616,7 @@ screens.statusDashboard = function () {
         <label class="small">Status</label>
         <select id="filterStatus">
           <option value="">All</option>
-          ${statuses.map(s => `<option value="${s}" ${statusFilters.status===s?'selected':''}>${s.replace('_',' ')}</option>`).join('')}
+          ${statuses.map(s => `<option value="${s}" ${statusFilters.status===s?'selected':''}>${s.replace(/_/g,' ')}</option>`).join('')}
         </select>
       </div>
       <div>
@@ -427,25 +648,49 @@ screens.howto = function () {
 
   <div style="background:#fff;padding:20px;border-radius:8px;margin-bottom:16px">
     <h2>Overview</h2>
-    <p>This tool helps Reviewers and Developers collaborate on fixing issues found in review videos, entirely from your browser — no server required. All data is stored in a shared JSON file, synced via periodic heartbeat checks.</p>
+    <p>This tool helps Developers, Peer Reviewers and Reviewers collaborate on issues found in review videos, entirely from your browser — no server required. Every entry first goes through a <b>Peer Review</b> layer before it reaches the Reviewer, in both the initial cycle and the validation cycle.</p>
+
+    <h3>Data Folder (images, videos and archive)</h3>
+    <p>On the home page, select a shared <b>data folder</b>. The tool keeps <code>video-review-data.json</code> there, plus an <b>images</b> folder (comment screenshots) and a <b>videos</b> folder (videos uploaded by developers). The JSON only stores file paths, so it stays small. Everyone must select the same folder (for example a synced OneDrive/SharePoint folder). "Move Images to Folder" converts screenshots embedded in an older data file.</p>
+    <p><b>File names:</b> uploaded videos are saved as <code>Application - Video Name - R1.mp4</code> (R2, R3… for later releases). Screenshots follow the same convention: <code>Application - Video Name - R1 - 0m32s - Reviewer.webp</code> (the last part is <i>Peer</i> for peer comments). Repeats get a suffix such as (2). Characters Windows does not allow in file names (like a colon) are replaced with a dash.</p>
+    <p><b>Signed-off archive:</b> when a video is signed off, its full details (comments, audit trail, upload history) are <b>automatically</b> moved to <code>signed-off-archive.json</code> in the same folder. Signed-off videos still in the main file from earlier are moved automatically the next time someone continues from the home page or clicks Refresh. The main file keeps only a small summary so the video still shows in the Video Queue and Status Overview. "Audit Trail" and "View / Rollback" read the full details from the archive; a rollback moves the video back into the main file.</p>
 
     <h3>Getting Started</h3>
     <ol>
-      <li>On the launch screen, choose your role: <b>Reviewer</b> or <b>Developer</b>.</li>
+      <li>Choose your role: <b>Developer</b>, <b>Peer Reviewer</b> or <b>Reviewer</b>.</li>
       <li>Enter your name (required).</li>
-      <li>Open the shared data file (JSON), or create a new one on first-time setup.</li>
-      <li>Click Continue to reach your Dashboard / Video Queue.</li>
+      <li>Select the shared data folder (or, for older setups, open a single JSON file).</li>
+      <li>Click Continue to reach your Video Queue.</li>
     </ol>
 
+    <h3>Status Overview</h3>
+    <p>Shows the status of every video — including archived signed-off videos — with issue counts per round, duration and who currently holds it. Status counts are shown at the top, and you can filter by application, status or video name.</p>
+
     <h3>Developer: Adding a Video</h3>
-    <p>Developers add a new video entry (Application Name + Video Name) to the queue. The developer who created an entry can later rename it using "Edit Name".</p>
+    <p>Developers add a new entry (Application Name + Video Name) and can upload the MP4 right away. The entry starts as <b>Pending Peer Review</b>. The developer who created an entry can change its application name and video name with "Edit Details".</p>
+
+    <h3>Peer Reviewer: Peer Review / Peer Validation</h3>
+    <ol>
+      <li>Click "Start Peer Review" (or "Start Peer Validation") — this locks the entry for you. The developer who created or fixed the entry cannot peer review it.</li>
+      <li>The uploaded video loads automatically (or use "Browse Video File"). Optionally use "Auto Review for URLs".</li>
+      <li>Log comments by typing or voice; they are tagged "Peer". If the developer already addressed earlier peer comments, use "Approve Fix" or "Add Follow-up".</li>
+      <li><b>During peer validation (round 2)</b> an "All Reviewer Comments" section under the video shows every comment the Reviewer logged, with screenshots, the developer's response and the Reviewer's status.</li>
+      <li>Click "Peer Review Complete" and choose: <b>Send Back to Developer</b> or <b>Continue to Reviewer</b> (peer-approved comments count as resolved).</li>
+    </ol>
+
+    <h3>Developer: Peer Fixes</h3>
+    <ol>
+      <li>When an entry is <b>Returned to Developer</b>, click "Start Peer Fix".</li>
+      <li>Mark each peer comment "Addressed" or "Can't Fix".</li>
+      <li>Click "Peer Fixes Completed", optionally upload the updated video, and release. The entry goes back to the Peer Reviewer.</li>
+    </ol>
 
     <h3>Reviewer: Logging Issues (Round 1)</h3>
     <ol>
-      <li>Click "Start Review" — locks the entry for you exclusively.</li>
-      <li>Browse and select the local MP4 file.</li>
-      <li>Optionally click "Auto Review for URLs" to scan for on-screen URLs. Accept or reject each one.</li>
-      <li>Add comments by typing or using the 🎤 mic button. Clicking into the comment box auto-pauses the video. The field clears automatically after adding.</li>
+      <li>Click "Start Review" — locks the entry for you. Peer comments appear tagged "Peer".</li>
+      <li>The uploaded video loads automatically, or use "Browse Video File".</li>
+      <li>On a <b>peer comment</b> you can click <b>Edit</b> to reword it, or <b>Not a Bug</b> if it is not an issue. A Not-a-Bug comment turns <b>yellow</b>, moves to the resolved section and is not sent to the developer. "Undo Not a Bug" reopens it.</li>
+      <li>Add your own comments by typing or the 🎤 mic. You can edit or delete your own comments.</li>
       <li>Click "Review Complete" when done.</li>
     </ol>
 
@@ -453,53 +698,56 @@ screens.howto = function () {
     <ol>
       <li>Click "Start Fix" — locks the entry for you.</li>
       <li>Mark each comment "Addressed" or "Can't Fix".</li>
-      <li>Once all comments are marked, click "All Fixes Completed" — confirm the SharePoint upload. This releases the lock and sends it back to the Reviewer.</li>
+      <li>Click "All Fixes Completed", optionally upload the updated MP4, and release. The entry goes to <b>Pending Peer Validation</b> before the Reviewer.</li>
     </ol>
 
     <h3>Reviewer: Validation Rounds</h3>
     <ol>
-      <li>Click "Start Validation Rx" — increments the round and locks the video for you.</li>
-      <li>Browse the updated video file.</li>
-      <li>Approve fixes or add follow-ups. Add new comments if needed.</li>
-      <li>Click "Review Complete" — if everything is approved, the video is Signed Off; otherwise it returns to the Developer.</li>
+      <li>After the peer chooses "Continue to Reviewer", click "Start Validation Rx" — increments the round and locks the video for you.</li>
+      <li>Approve fixes or add follow-ups; add new comments if needed. Peer comments can be edited or marked Not a Bug here too.</li>
+      <li><b>Approve All &amp; Complete Review</b> approves every developer-addressed fix and completes the review in one step: if nothing remains open the video is Signed Off (and archived); otherwise it returns to the Developer. You are asked to confirm first.</li>
+      <li>Or click "Review Complete" after approving fixes one by one.</li>
     </ol>
 
     <h3>Rollback</h3>
-    <p>Only the Reviewer can roll back a Signed Off video to the Fix stage. This starts a new round automatically.</p>
+    <p>Only the Reviewer can roll back a Signed Off video to the Fix stage. This starts a new round automatically and moves the video's full details back from the archive into the main file.</p>
 
     <h3>Deleting Comments</h3>
-    <p>Deleting a comment now asks for confirmation first, since this action cannot be undone.</p>
+    <p>Deleting a comment asks for confirmation first. You can only delete your own comments.</p>
   </div>
 
   <div class="flow-wrap">
     <h3>Review Lifecycle Flowchart</h3>
     <div class="flow-col">
-      <div class="flow-box">Developer adds Video<br><span class="small">(Pending Review)</span></div>
+      <div class="flow-box">Developer adds Video + uploads MP4 (R1)<br><span class="small">(Pending Peer Review)</span></div>
       <div class="flow-arrow">↓</div>
-      <div class="flow-box" style="border-color:#16a34a;background:#f0fdf4">Reviewer: Start Review<br><span class="small">🔒 Locked for Reviewer</span></div>
-      <div class="flow-note">Browse video, auto-scan URLs, log comments</div>
+      <div class="flow-box" style="border-color:#0d9488;background:#f0fdfa">Peer Reviewer: Start Peer Review<br><span class="small">🔒 Locked for Peer Reviewer</span></div>
+      <div class="flow-note">Log peer comments, verify earlier fixes</div>
       <div class="flow-arrow">↓</div>
-      <div class="flow-box">Reviewer: Review Complete<br><span class="small">(Status: Reviewed)</span></div>
-      <div class="flow-arrow">↓</div>
-      <div class="flow-box" style="border-color:#d97706;background:#fffbeb">Developer: Start Fix<br><span class="small">🔒 Locked for Developer</span></div>
-      <div class="flow-note">Mark each comment Addressed / Can't Fix</div>
-      <div class="flow-arrow">↓</div>
-      <div class="flow-box">Developer: All Fixes Completed<br><span class="small">(Confirm upload)</span></div>
-      <div class="flow-arrow">↓</div>
-      <div class="flow-box" style="border-color:#16a34a;background:#f0fdf4">Reviewer: Start Validation (Round+1)<br><span class="small">🔒 Locked for Reviewer</span></div>
-      <div class="flow-note">Approve fixes or raise follow-ups; add new comments if needed</div>
+      <div class="flow-box" style="border-color:#7c3aed;background:#f5f3ff">Peer Review Complete → Peer decides</div>
+      <div style="display:flex;gap:40px;align-items:flex-start;margin-top:4px">
+        <div class="flow-col">
+          <div class="flow-box" style="border-color:#b45309;background:#fffbeb">Send Back → Developer: Peer Fix</div>
+          <div class="flow-note">Peer Fixes Completed (+ video upload) → back to Peer Reviewer</div>
+        </div>
+        <div class="flow-col">
+          <div class="flow-box" style="border-color:#16a34a;background:#f0fdf4">Continue → Reviewer: Start Review<br><span class="small">(edit peer comments / mark Not a Bug)</span></div>
+        </div>
+      </div>
       <div class="flow-arrow">↓</div>
       <div class="flow-box">Reviewer: Review Complete</div>
       <div class="flow-arrow">↓</div>
+      <div class="flow-box" style="border-color:#d97706;background:#fffbeb">Developer: Start Fix → All Fixes Completed (+ video upload R2, R3…)</div>
+      <div class="flow-arrow">↓</div>
+      <div class="flow-box" style="border-color:#0d9488;background:#f0fdfa">Peer Validation (sees all reviewer comments) → Send Back or Continue</div>
+      <div class="flow-arrow">↓</div>
+      <div class="flow-box" style="border-color:#16a34a;background:#f0fdf4">Reviewer: Start Validation (Round+1)</div>
+      <div class="flow-arrow">↓</div>
+      <div class="flow-box">Reviewer: Review Complete (or Approve All &amp; Complete Review)</div>
+      <div class="flow-arrow">↓</div>
       <div style="display:flex;gap:40px;align-items:flex-start">
-        <div class="flow-col">
-          <div class="flow-box" style="border-color:#16a34a;background:#dcfce7">All approved →<br>SIGNED OFF ✅</div>
-          <div class="flow-note">Reviewer may later Rollback (starts new round, locks reopened)</div>
-        </div>
-        <div class="flow-col">
-          <div class="flow-box" style="border-color:#d97706;background:#fffbeb">Open items remain →<br>Back to Developer (Fix)</div>
-          <div class="flow-note">Loop continues until all approved</div>
-        </div>
+        <div class="flow-col"><div class="flow-box" style="border-color:#16a34a;background:#dcfce7">All approved →<br>SIGNED OFF ✅</div><div class="flow-note">Automatically archived. Reviewer may later Rollback.</div></div>
+        <div class="flow-col"><div class="flow-box" style="border-color:#d97706;background:#fffbeb">Open items remain →<br>Back to Developer</div><div class="flow-note">Cycle repeats, including peer validation</div></div>
       </div>
     </div>
   </div>
@@ -507,15 +755,18 @@ screens.howto = function () {
   <div style="background:#fff;padding:20px;border-radius:8px;margin-top:16px">
     <h3>Role Permissions Matrix</h3>
     <table class="perm-table">
-      <thead><tr><th>Stage</th><th>Reviewer Can</th><th>Developer Can</th></tr></thead>
+      <thead><tr><th>Stage</th><th>Developer Can</th><th>Peer Reviewer Can</th><th>Reviewer Can</th></tr></thead>
       <tbody>
-        <tr><td>Pending Review</td><td>Start Review (acquires lock)</td><td>Add new videos; rename their own entries</td></tr>
-        <tr><td>In Review</td><td>Log/edit/delete comments, auto-scan URLs, submit Review Complete</td><td>View only</td></tr>
-        <tr><td>Reviewed</td><td>Waiting</td><td>Start Fix (acquires lock)</td></tr>
-        <tr><td>In Fix</td><td>View only</td><td>Mark comments, confirm upload, complete fixes</td></tr>
-        <tr><td>Fixed</td><td>Start Validation (acquires lock, increments round)</td><td>Waiting</td></tr>
-        <tr><td>In Validation</td><td>Approve fixes, follow-ups, new comments, Review Complete</td><td>View only</td></tr>
-        <tr><td>Signed Off</td><td>View; Rollback</td><td>View only</td></tr>
+        <tr><td>Pending Peer Review / Validation</td><td>Add videos (with upload); edit own entries' details; otherwise wait</td><td>Start Peer Review (lock). Not allowed if they created/fixed the entry</td><td>Wait</td></tr>
+        <tr><td>In Peer Review / Validation</td><td>View only</td><td>Log/edit/delete own comments, verify fixes, view all reviewer comments (validation), Peer Review Complete → Send Back or Continue</td><td>View only</td></tr>
+        <tr><td>Returned to Developer / Peer Fixes</td><td>Start Peer Fix, mark comments, Peer Fixes Completed (+ upload)</td><td>View only</td><td>View only</td></tr>
+        <tr><td>Pending Review</td><td>Wait</td><td>View only</td><td>Start Review (lock)</td></tr>
+        <tr><td>In Review</td><td>View only</td><td>View only</td><td>Log/edit/delete own comments, edit peer comments, mark peer comments Not a Bug, Review Complete</td></tr>
+        <tr><td>Reviewed</td><td>Start Fix (lock)</td><td>View only</td><td>Wait</td></tr>
+        <tr><td>In Fix</td><td>Mark comments, All Fixes Completed (+ upload; goes to peer validation)</td><td>View only</td><td>View only</td></tr>
+        <tr><td>Fixed</td><td>Wait</td><td>View only</td><td>Start Validation (increments round)</td></tr>
+        <tr><td>In Validation</td><td>View only</td><td>View only</td><td>Approve fixes, follow-ups, new comments, edit peer comments, Not a Bug, Approve All &amp; Complete Review, Review Complete</td></tr>
+        <tr><td>Signed Off (archived)</td><td>View only</td><td>View only</td><td>View; Rollback</td></tr>
       </tbody>
     </table>
   </div>
@@ -524,12 +775,12 @@ screens.howto = function () {
 
 /* ===== Audit Trail Screen ===== */
 screens.auditTrail = function () {
-  const v = findVideo(activeVideoId);
+  const v = getFull(activeVideoId);
   const log = (v.auditLog || []).slice().reverse();
   const rows = log.map(e => `
     <tr class="audit-row">
       <td>${e.at}</td>
-      <td>${e.by} (${e.role})</td>
+      <td>${e.by} (${roleLabel(e.role)})</td>
       <td class="audit-action">${e.action}</td>
       <td>${e.details || ''}</td>
     </tr>`).join('');
@@ -549,7 +800,33 @@ screens.auditTrail = function () {
 function getAction(v) {
   const role = currentUser.role;
   const mine = v.lock && v.lock.by === currentUser.name && v.lock.role === role;
+  const val = v.peerPhase === 'validation';
+
+  if (role === 'peer' && !PEER_STATUSES.includes(v.status)) {
+    return v.status === 'signed_off'
+      ? { label: 'Signed Off (view only)', action: 'openSignedOff' }
+      : { label: 'Not in peer stage', disabled: true };
+  }
+
   switch (v.status) {
+    case 'pending_peer_review':
+      if (role === 'peer') {
+        if (isPeerConflict(v)) return { label: 'Creator/fixer cannot peer review', disabled: true };
+        return { label: val ? 'Start Peer Validation' : 'Start Peer Review', action: 'startPeerReview' };
+      }
+      return { label: val ? 'Waiting for Peer Validation' : 'Waiting for Peer Review', disabled: true };
+    case 'in_peer_review':
+      if (role === 'peer' && mine) return { label: val ? 'Continue Peer Validation' : 'Continue Peer Review', action: 'openPeer' };
+      return { label: 'Locked by Peer Reviewer', disabled: true };
+    case 'peer_reviewed':
+      if (role === 'peer') return { label: 'Decide Next Step', action: 'openDecision' };
+      return { label: 'Waiting for Peer Decision', disabled: true };
+    case 'peer_returned':
+      if (role === 'developer') return { label: 'Start Peer Fix', action: 'startPeerFix' };
+      return { label: 'Waiting for Developer', disabled: true };
+    case 'in_peer_fix':
+      if (role === 'developer' && mine) return { label: 'Continue Peer Fix', action: 'openFix' };
+      return { label: 'Locked by Developer (peer fixes)', disabled: true };
     case 'pending_review':
       return role === 'reviewer' ? { label: 'Start Review', action: 'startReview' } : { label: 'Waiting for Reviewer', disabled: true };
     case 'in_review':
@@ -567,11 +844,13 @@ function getAction(v) {
       return { label: 'Locked by Reviewer (validating)', disabled: true };
     case 'signed_off':
       return { label: role === 'reviewer' ? 'View / Rollback' : 'Signed Off (view only)', action: 'openSignedOff' };
+    default:
+      return { label: 'Unknown status', disabled: true };
   }
 }
 
 /* =========================================================
-   REVIEW SCREEN
+   REVIEW SCREEN (Reviewer)
    ========================================================= */
 screens.review = function () {
   const v = findVideo(activeVideoId);
@@ -589,7 +868,7 @@ screens.review = function () {
       <div class="flexgap" style="margin-bottom:8px">
         <button data-action="browseVideo">Browse Video File</button>
         <button class="warn" data-action="autoScanUrls">Auto Review for URLs</button>
-        ${validation ? `<button class="success" data-action="markAllFixed">Mark All as Fixed/Approved</button>` : ''}
+        ${validation ? `<button class="success" data-action="markAllFixed">Approve All &amp; Complete Review</button>` : ''}
         <button class="success" data-action="reviewComplete">Review Complete</button>
       </div>
       <video id="reviewVideo" controls></video>
@@ -605,6 +884,7 @@ screens.review = function () {
 };
 
 function renderCommentsPanel() {
+  if (screen === 'peer') return renderPeerPanel();
   const panel = document.getElementById('commentsPanel');
   if (!panel) return;
   const v = findVideo(activeVideoId);
@@ -631,6 +911,7 @@ function renderCommentsPanel() {
 }
 
 function renderResolvedPanel() {
+  if (screen === 'peer') return renderPeerResolvedPanel();
   const panel = document.getElementById('resolvedPanel');
   if (!panel) return;
   const v = findVideo(activeVideoId);
@@ -638,42 +919,48 @@ function renderResolvedPanel() {
   panel.innerHTML = `
     <h3>✅ Approved / Resolved Issues (${resolved.length})</h3>
     ${resolved.map(c => `
-      <div class="comment-card resolved">
-        <div class="comment-text">${c.text}</div>
+      <div class="comment-card ${c.notBug ? 'notbug' : 'resolved'}">
+        <div class="comment-text">${originBadge(c)}${c.text}</div>
         <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round}</div>
         <div class="comment-thumb-wrap">
           <div class="comment-thumb-label">Screenshot ⤵ (click to enlarge)</div>
-          <img class="comment-thumb" src="${c.screenshot}" data-action="viewScreenshot" data-src="${c.screenshot}">
+          ${imgTag(c, 'comment-thumb')}
         </div>
-        <div class="meta">By ${c.loggedBy} on ${c.loggedAt}</div>
-        <div class="small">Status: <b>Approved</b></div>
+        <div class="meta">By ${c.loggedBy} on ${c.loggedAt}${editedInfo(c)}</div>
+        <div class="small">Status: <b>${c.notBug ? 'Not a bug (marked by ' + (c.notBugBy || 'reviewer') + ')' : 'Approved'}</b></div>
+        ${c.notBug && currentUser.role === 'reviewer' ? `<div class="flexgap" style="margin-top:6px"><button class="secondary" data-action="undoNotBug" data-id="${c.id}">Undo Not a Bug</button></div>` : ''}
       </div>`).join('') || '<p class="small">Nothing approved yet.</p>'}
   `;
 }
 
 function renderCommentCard(c, validation) {
-  const isMineAndEditable = c.loggedBy === currentUser.name;
+  const isMine = c.loggedBy === currentUser.name;
+  const reviewerOnPeer = currentUser.role === 'reviewer' && c.origin === 'peer';
+  const canEdit = isMine || reviewerOnPeer;
+  const notBugBtn = reviewerOnPeer ? `<button class="warn" data-action="markNotBug" data-id="${c.id}">Not a Bug</button>` : '';
   return `<div class="comment-card" id="cmt_${c.id}">
-    <div class="comment-text">${c.text}</div>
+    <div class="comment-text">${originBadge(c)}${c.text}</div>
     <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round} | ${c.source} | ${c.type}</div>
     <div class="comment-thumb-wrap">
       <div class="comment-thumb-label">Screenshot ⤵ (click to enlarge)</div>
-      <img class="comment-thumb" src="${c.screenshot}" data-action="viewScreenshot" data-src="${c.screenshot}">
+      ${imgTag(c, 'comment-thumb')}
     </div>
-    <div class="meta">By ${c.loggedBy} on ${c.loggedAt}${c.editedAt ? ` (edited ${c.editedAt})` : ''}</div>
+    <div class="meta">By ${c.loggedBy} on ${c.loggedAt}${editedInfo(c)}</div>
     ${c.devStatus ? `<div class="small">Dev marked: <b>${c.devStatus}</b> ${c.devNote ? '- ' + c.devNote : ''}</div>` : ''}
     ${validation ? `
       <div class="flexgap" style="margin-top:6px">
         <button class="success" data-action="approveFix" data-id="${c.id}" ${c.fixStatus==='approved'?'disabled':''}>Approve Fix</button>
         <button class="warn" data-action="followup" data-id="${c.id}">Add Follow-up</button>
-        ${isMineAndEditable ? `<button class="warn" data-action="editComment" data-id="${c.id}">Edit</button>` : ''}
-        ${isMineAndEditable ? `<button class="secondary" data-action="deleteComment" data-id="${c.id}">Delete</button>` : ''}
+        ${canEdit ? `<button class="warn" data-action="editComment" data-id="${c.id}">Edit</button>` : ''}
+        ${notBugBtn}
+        ${isMine ? `<button class="secondary" data-action="deleteComment" data-id="${c.id}">Delete</button>` : ''}
       </div>
       ${c.fixStatus ? `<div class="small">Fix Status: <b>${c.fixStatus}</b> ${c.followupText ? '- ' + c.followupText : ''}</div>` : ''}
     ` : `
       <div class="flexgap" style="margin-top:6px">
-        ${isMineAndEditable ? `<button class="warn" data-action="editComment" data-id="${c.id}">Edit</button>` : ''}
-        <button class="secondary" data-action="deleteComment" data-id="${c.id}">Delete</button>
+        ${canEdit ? `<button class="warn" data-action="editComment" data-id="${c.id}">Edit</button>` : ''}
+        ${notBugBtn}
+        ${isMine ? `<button class="secondary" data-action="deleteComment" data-id="${c.id}">Delete</button>` : ''}
       </div>
     `}
   </div>`;
@@ -687,6 +974,8 @@ function attachVideoHandlers() {
     const key = cacheKey(v);
     if (!video.hasAttribute('src') && videoSrcCache[key]) {
       video.src = videoSrcCache[key];
+    } else if (!video.hasAttribute('src') && v.videoFile) {
+      loadVideoFromFolder(v, video);
     }
     video.addEventListener('loadedmetadata', () => {
       if (!v.durationSec) { v.durationSec = video.duration; saveState(); }
@@ -698,13 +987,124 @@ function attachVideoHandlers() {
 }
 
 /* =========================================================
-   FIX SCREEN
+   PEER SCREEN
+   ========================================================= */
+screens.peer = function () {
+  const v = findVideo(activeVideoId);
+  const val = v.peerPhase === 'validation';
+  document.getElementById('app').innerHTML = `
+  <div class="topbar">
+    <div><b>${v.appName ? v.appName + ' – ' : ''}${v.name}</b> — Peer ${val ? 'Validation' : 'Review'} (Cycle ${v.peerCycle || 1})</div>
+    <div class="flexgap">
+      <button class="secondary" data-action="openAuditTrail" data-id="${v.id}">Audit Trail</button>
+      <button class="secondary" data-action="backToDashboard">Back to Queue</button>
+    </div>
+  </div>
+  <div class="layout">
+    <div class="video-col">
+      <div class="flexgap" style="margin-bottom:8px">
+        <button data-action="browseVideo">Browse Video File</button>
+        <button class="warn" data-action="autoScanUrls">Auto Review for URLs</button>
+        <button class="success" data-action="peerReviewComplete">${val ? 'Peer Validation Complete' : 'Peer Review Complete'}</button>
+      </div>
+      <video id="reviewVideo" controls></video>
+      <div id="scanProgress" class="small"></div>
+      <div id="obsArea"></div>
+      <div class="resolved-section" id="resolvedPanel"></div>
+    </div>
+    <div class="comments-col" id="commentsPanel"></div>
+  </div>`;
+  attachVideoHandlers();
+  renderPeerPanel();
+  renderPeerResolvedPanel();
+};
+
+function renderPeerPanel() {
+  const panel = document.getElementById('commentsPanel');
+  if (!panel) return;
+  const v = findVideo(activeVideoId);
+  const open = v.comments.filter(c => c.origin === 'peer' && c.peerStatus !== 'approved' && !c.notBug);
+  const existingTa = document.getElementById('commentText');
+  const preservedText = existingTa ? existingTa.value : '';
+  const micOn = !!recognition;
+  panel.innerHTML = `
+    <div class="entry-box">
+      <textarea id="commentText" rows="2" placeholder="Type a peer comment..." data-action-focus="pause">${preservedText}</textarea>
+      <button id="micBtn" data-action="toggleMic">${micOn ? '⏹' : '🎤'}</button>
+      <button class="success" data-action="submitComment">Add</button>
+    </div>
+    <h3>Open Peer Comments (${open.length})</h3>
+    ${open.map(renderPeerCard).join('') || '<p class="small">No open peer comments.</p>'}
+  `;
+  const ta = document.getElementById('commentText');
+  const video = document.getElementById('reviewVideo');
+  ta.addEventListener('focus', () => { if (video && !video.paused) video.pause(); });
+}
+
+function renderPeerCard(c) {
+  const mine = c.loggedBy === currentUser.name;
+  const verifying = !!c.devStatus;
+  return `<div class="comment-card" id="cmt_${c.id}">
+    <div class="comment-text">${originBadge(c)}${c.text}</div>
+    <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round} | ${c.source} | ${c.type}</div>
+    <div class="comment-thumb-wrap">
+      <div class="comment-thumb-label">Screenshot ⤵ (click to enlarge)</div>
+      ${imgTag(c, 'comment-thumb')}
+    </div>
+    <div class="meta">By ${c.loggedBy} on ${c.loggedAt}${editedInfo(c)}</div>
+    ${c.peerStatus === 'followup' ? `<div class="small" style="color:#b45309">Peer follow-up: ${c.followupText}</div>` : ''}
+    ${verifying ? `
+      <div class="small">Developer marked: <b>${c.devStatus}</b> ${c.devNote ? '- ' + c.devNote : ''}</div>
+      <div class="flexgap" style="margin-top:6px">
+        <button class="success" data-action="approveFix" data-id="${c.id}">Approve Fix</button>
+        <button class="warn" data-action="followup" data-id="${c.id}">Add Follow-up</button>
+      </div>
+    ` : `
+      <div class="flexgap" style="margin-top:6px">
+        ${mine ? `<button class="warn" data-action="editComment" data-id="${c.id}">Edit</button>` : ''}
+        ${mine ? `<button class="secondary" data-action="deleteComment" data-id="${c.id}">Delete</button>` : ''}
+      </div>
+    `}
+  </div>`;
+}
+
+function renderPeerResolvedPanel() {
+  const panel = document.getElementById('resolvedPanel');
+  if (!panel) return;
+  const v = findVideo(activeVideoId);
+  const val = v.peerPhase === 'validation';
+  const approved = v.comments.filter(c => c.origin === 'peer' && (c.peerStatus === 'approved' || c.notBug));
+  const reviewerComments = v.comments.filter(c => c.origin !== 'peer');
+  panel.innerHTML = `
+    <h3>✅ Peer-Approved Comments (${approved.length})</h3>
+    ${approved.map(c => `
+      <div class="comment-card ${c.notBug ? 'notbug' : 'resolved'}">
+        <div class="comment-text">${originBadge(c)}${c.text}</div>
+        <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round}</div>
+        <div class="comment-thumb-wrap">${imgTag(c, 'comment-thumb')}</div>
+        <div class="small">${c.notBug ? 'Marked <b>not a bug</b> by ' + (c.notBugBy || 'reviewer') : 'Developer: <b>' + (c.devStatus || '—') + '</b> | Peer verified'}</div>
+      </div>`).join('') || '<p class="small">Nothing verified yet.</p>'}
+    <h3 style="margin-top:16px;color:#1e3a8a">All Reviewer Comments (read-only) (${reviewerComments.length})</h3>
+    ${val ? '<div class="info-box">Peer validation: every comment the Reviewer logged is listed below with the developer\'s response and the Reviewer\'s status.</div>' : ''}
+    ${reviewerComments.map(c => `
+      <div class="comment-card ${c.fixStatus === 'approved' ? 'resolved' : ''}">
+        <div class="comment-text">${c.text}</div>
+        <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round} | By ${c.loggedBy} on ${c.loggedAt}${editedInfo(c)}</div>
+        <div class="comment-thumb-wrap">${imgTag(c, 'comment-thumb')}</div>
+        <div class="small">Developer: <b>${c.devStatus || 'not marked'}</b> ${c.devNote ? '- ' + c.devNote : ''} | Reviewer: <b>${c.fixStatus || 'pending'}</b>${c.followupText ? ' — Follow-up: ' + c.followupText : ''}</div>
+      </div>`).join('') || '<p class="small">The Reviewer has not logged any comments.</p>'}
+  `;
+}
+
+/* =========================================================
+   FIX SCREEN (Developer)
    ========================================================= */
 screens.fix = function () {
   const v = findVideo(activeVideoId);
+  const peerMode = v.status === 'in_peer_fix';
   document.getElementById('app').innerHTML = `
   <div class="topbar">
-    <div><b>${v.appName ? v.appName + ' – ' : ''}${v.name}</b> — Round ${v.round} (Fixing)</div>
+    <div><b>${v.appName ? v.appName + ' – ' : ''}${v.name}</b> — Round ${v.round} (${peerMode ? 'Peer Fixes' : 'Fixing'})</div>
     <div class="flexgap">
       <button class="secondary" data-action="openAuditTrail" data-id="${v.id}">Audit Trail</button>
       <button class="secondary" data-action="backToDashboard">Back to Queue</button>
@@ -714,6 +1114,7 @@ screens.fix = function () {
     <div class="video-col">
       <div class="flexgap" style="margin-bottom:8px"><button data-action="browseVideo">Browse Video File</button></div>
       <video id="reviewVideo" controls></video>
+      ${peerMode && v.peerReturnNote ? `<div class="info-box" style="margin-top:10px"><b>Peer reviewer note:</b> ${v.peerReturnNote}</div>` : ''}
       <div class="resolved-section" id="fixResolvedPanel"></div>
     </div>
     <div class="comments-col" id="fixPanel"></div>
@@ -727,26 +1128,29 @@ function renderFixPanel() {
   const panel = document.getElementById('fixPanel');
   if (!panel) return;
   const v = findVideo(activeVideoId);
-  const openComments = v.comments.filter(c => c.devStatus !== 'addressed');
+  const peerMode = v.status === 'in_peer_fix';
+  const openComments = peerMode
+    ? v.comments.filter(c => c.origin === 'peer' && c.peerStatus !== 'approved' && !c.notBug && c.devStatus !== 'addressed')
+    : v.comments.filter(c => c.devStatus !== 'addressed' && c.fixStatus !== 'approved');
   panel.innerHTML = `
-    <h3>Open Comments to Address (${openComments.length})</h3>
+    <h3>${peerMode ? 'Open Peer Comments to Address' : 'Open Comments to Address'} (${openComments.length})</h3>
     ${openComments.map(c => `
       <div class="comment-card">
-        <div class="comment-text">${c.text}</div>
+        <div class="comment-text">${originBadge(c)}${c.text}</div>
         <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round}</div>
         <div class="comment-thumb-wrap">
           <div class="comment-thumb-label">Screenshot ⤵ (click to enlarge)</div>
-          <img class="comment-thumb" src="${c.screenshot}" data-action="viewScreenshot" data-src="${c.screenshot}">
+          ${imgTag(c, 'comment-thumb')}
         </div>
-        <div class="meta">By ${c.loggedBy} on ${c.loggedAt}</div>
-        ${c.fixStatus === 'followup' ? `<div class="small" style="color:#b45309">Follow-up: ${c.followupText}</div>` : ''}
+        <div class="meta">By ${c.loggedBy} on ${c.loggedAt}${editedInfo(c)}</div>
+        ${(c.fixStatus === 'followup' || c.peerStatus === 'followup') ? `<div class="small" style="color:#b45309">Follow-up: ${c.followupText}</div>` : ''}
         <div class="flexgap" style="margin-top:6px">
           <button class="success" data-action="markAddressed" data-id="${c.id}" ${c.devStatus==='addressed'?'disabled':''}>Mark Addressed</button>
           <button class="danger" data-action="markNotAddressed" data-id="${c.id}" ${c.devStatus==='not-addressed'?'disabled':''}>Can't Fix</button>
         </div>
         ${c.devStatus ? `<div class="small">Status: <b>${c.devStatus}</b></div>` : ''}
       </div>`).join('') || '<p class="small">No open comments. 🎉</p>'}
-    <button class="success" style="width:100%;margin-top:10px" data-action="allFixesComplete">All Fixes Completed</button>
+    <button class="success" style="width:100%;margin-top:10px" data-action="${peerMode ? 'peerFixComplete' : 'allFixesComplete'}">${peerMode ? 'Peer Fixes Completed' : 'All Fixes Completed'}</button>
   `;
 }
 
@@ -754,16 +1158,19 @@ function renderFixResolvedPanel() {
   const panel = document.getElementById('fixResolvedPanel');
   if (!panel) return;
   const v = findVideo(activeVideoId);
-  const addressed = v.comments.filter(c => c.devStatus === 'addressed');
+  const peerMode = v.status === 'in_peer_fix';
+  const addressed = peerMode
+    ? v.comments.filter(c => c.origin === 'peer' && c.devStatus === 'addressed')
+    : v.comments.filter(c => c.devStatus === 'addressed');
   panel.innerHTML = `
     <h3>✅ Addressed Issues (${addressed.length})</h3>
     ${addressed.map(c => `
       <div class="comment-card resolved">
-        <div class="comment-text">${c.text}</div>
+        <div class="comment-text">${originBadge(c)}${c.text}</div>
         <div class="meta">⏱ <a href="#" data-action="seekTo" data-id="${c.id}">${fmtTime(c.time)}</a> | Round ${c.round}</div>
         <div class="comment-thumb-wrap">
           <div class="comment-thumb-label">Screenshot ⤵ (click to enlarge)</div>
-          <img class="comment-thumb" src="${c.screenshot}" data-action="viewScreenshot" data-src="${c.screenshot}">
+          ${imgTag(c, 'comment-thumb')}
         </div>
         <div class="meta">By ${c.loggedBy} on ${c.loggedAt}</div>
         <div class="small">Status: <b>Addressed</b></div>
@@ -772,49 +1179,133 @@ function renderFixResolvedPanel() {
 }
 
 screens.signedoff = function () {
-  const v = findVideo(activeVideoId);
+  const v = getFull(activeVideoId);
   document.getElementById('app').innerHTML = `
-  <div class="topbar"><div><b>${v.name}</b> — Signed Off</div>
+  <div class="topbar"><div><b>${v.appName ? v.appName + ' – ' : ''}${v.name}</b> — Signed Off${findVideo(activeVideoId) && findVideo(activeVideoId).archived ? ' (archived)' : ''}</div>
   <div class="flexgap">
     <button class="secondary" data-action="openAuditTrail" data-id="${v.id}">Audit Trail</button>
     <button class="secondary" data-action="backToDashboard">Back to Queue</button>
   </div></div>
   <div style="background:#fff;padding:16px;border-radius:8px">
     <h3>All comments resolved and approved. Video is signed off.</h3>
-    ${v.comments.map(c => `<div class="comment-card"><div class="comment-text">${c.text}</div><div class="small">${fmtTime(c.time)} — Fix: ${c.fixStatus}</div></div>`).join('')}
+    ${(v.comments || []).map(c => `<div class="comment-card ${c.notBug ? 'notbug' : ''}"><div class="comment-text">${originBadge(c)}${c.text}</div><div class="small">${fmtTime(c.time)} — ${c.notBug ? 'Not a bug' : 'Fix: ' + c.fixStatus}</div></div>`).join('') || '<p class="small">No comment details available.</p>'}
     ${currentUser.role === 'reviewer' ? `<button class="danger" data-action="rollback">Rollback to Fix Stage</button>` : ''}
   </div>`;
 };
 
+/* ============== MODALS ============== */
+function showDecisionModal(videoId) {
+  const v = findVideo(videoId);
+  if (!v) return;
+  decisionVideoId = videoId;
+  const val = v.peerPhase === 'validation';
+  const peerCount = v.comments.filter(c => c.origin === 'peer').length;
+  document.getElementById('app').insertAdjacentHTML('beforeend', `
+  <div class="modal-bg" id="decisionModal"><div class="modal">
+    <h3>${val ? 'Peer Validation' : 'Peer Review'} Complete — What next?</h3>
+    <p class="small">${peerCount} peer comment(s) on file. Choose how to proceed:</p>
+    <ul class="small">
+      <li><b>Send Back to Developer</b> — the developer fixes the peer comments and the entry returns to you for verification.</li>
+      <li><b>Continue to Reviewer</b> — the entry moves to the Reviewer cycle with the peer comments attached (peer-approved ones count as resolved).</li>
+    </ul>
+    <label class="small">Optional note (shown to the developer if sent back)</label>
+    <textarea id="decisionNote" rows="2" placeholder="Note..."></textarea>
+    <div class="flexgap" style="margin-top:12px">
+      <button class="danger" data-action="peerSendBack">Send Back to Developer</button>
+      <button class="success" data-action="peerContinue">Continue to Reviewer</button>
+      <button class="secondary" data-action="closeDecision">Cancel</button>
+    </div>
+  </div></div>`);
+}
+
+function releaseRoundFor(v, kind) {
+  if (kind === 'fix') return (v.round || 1) + 1;
+  return v.peerPhase === 'validation' ? (v.round || 1) + 1 : (v.round || 1);
+}
+
+function showReleaseModal(kind) {
+  releaseKind = kind;
+  const v = findVideo(activeVideoId);
+  const title = kind === 'peerfix' ? 'Release Peer Fixes' : 'Release for Peer Validation';
+  const rr = releaseRoundFor(v, kind);
+  const fname = (safeName(v.appName) ? safeName(v.appName) + ' - ' : '') + safeName(v.name) + ' - R' + rr + '.mp4';
+  document.getElementById('app').insertAdjacentHTML('beforeend', `
+  <div class="modal-bg" id="releaseModal"><div class="modal">
+    <h3>${title}</h3>
+    <p class="small">Upload the updated MP4 so peers and reviewers can open it directly in the tool. It is saved in the data folder's <b>videos</b> folder as <b>${fname}</b>.${dirHandle ? '' : ' <b>(Video upload needs data-folder mode; this session cannot store videos.)</b>'}</p>
+    <input type="file" id="releaseVideoInput" accept="video/mp4" ${dirHandle ? '' : 'disabled'}>
+    <div class="flexgap" style="margin-top:12px">
+      <button class="success" data-action="confirmRelease">Release</button>
+      <button class="secondary" data-action="closeRelease">Cancel</button>
+    </div>
+  </div></div>`);
+}
+
 /* ============== ACTIONS ============== */
 const actions = {
   pickRole(el, id) { currentUser.role = id; screens.init(); },
-  async createDataFile() { await pickFile(true); screens.init(); },
-  async openDataFile() { await pickFile(false); screens.init(); },
-  enterApp() {
+  async openDataFolder() { await pickFile('folder'); screens.init(); },
+  async openLegacyFile() { await pickFile('file'); screens.init(); },
+  async enterApp() {
     const name = currentUser.name.trim();
     if (!name) { alert('Name is required'); return; }
     currentUser.name = name;
+    try { await loadState(); await autoArchiveAll(); } catch (e) { console.error(e); }
     screen = 'dashboard';
     render();
   },
   logout() { currentUser = { name:'', role:'' }; screen = 'init'; render(); },
-  refreshNow: async () => { await loadState(); render(); },
+  async refreshNow() {
+    await loadState();
+    try { await autoArchiveAll(); } catch (e) { console.error(e); }
+    render();
+  },
   openStatusDashboard() { prevScreen = 'dashboard'; screen = 'statusDashboard'; render(); },
   openHowTo() { prevScreen = screen; screen = 'howto'; render(); },
   backFromHowTo() { screen = prevScreen || 'dashboard'; render(); },
-  openAuditTrail(el, id) { activeVideoId = id; prevScreen = screen; screen = 'auditTrail'; render(); },
+  async openAuditTrail(el, id) {
+    await ensureArchive(id);
+    activeVideoId = id; prevScreen = screen; screen = 'auditTrail'; render();
+  },
   backFromAudit() { screen = prevScreen || 'dashboard'; render(); },
   clearStatusFilters() { statusFilters = { app:'', status:'', videoSearch:'' }; render(); },
-  exportCsv() {
-    let rows = [['Video','Round','Timestamp','Comment','Source','LoggedBy','LoggedAt','DevStatus','FixStatus']];
-    state.videos.forEach(v => v.comments.forEach(c => {
-      rows.push([v.name, c.round, fmtTime(c.time), c.text.replace(/\n/g,' '), c.source, c.loggedBy, c.loggedAt, c.devStatus||'', c.fixStatus||'']);
-    }));
+
+  async exportCsv() {
+    let archived = [];
+    if (dirHandle && state.videos.some(v => v.archived)) {
+      try { archived = (await readArchive()).videos; } catch (e) { toast('Could not read the archive — CSV excludes signed-off details'); }
+    }
+    let rows = [['Video','Round','Timestamp','Comment','Origin','Source','LoggedBy','LoggedAt','DevStatus','FixStatus','PeerStatus','NotABug']];
+    state.videos.forEach(sv => {
+      const v = sv.archived ? (archived.find(x => x.id === sv.id) || sv) : sv;
+      (v.comments || []).forEach(c => {
+        rows.push([v.name, c.round, fmtTime(c.time), c.text.replace(/\n/g,' '), c.origin === 'peer' ? 'peer' : 'reviewer', c.source, c.loggedBy, c.loggedAt, c.devStatus||'', c.fixStatus||'', c.peerStatus||'', c.notBug ? 'Yes' : '']);
+      });
+    });
     const csv = rows.map(r => r.map(x => `"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], {type:'text/csv'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'review-log.csv'; a.click();
   },
+
+  async migrateImages() {
+    if (!dirHandle) { toast('Select a data folder first'); return; }
+    await loadState();
+    let n = 0;
+    toast('Moving embedded images to the folder...');
+    for (const v of state.videos) {
+      for (const c of (v.comments || [])) {
+        if (c.screenshot && c.screenshot.startsWith('data:')) {
+          const base = imageBaseName({ appName: v.appName, name: v.name, round: c.round, peerPhase: 'initial' }, c.origin === 'peer', c.time || 0);
+          const p = await storeImage(c.screenshot, base);
+          if (p !== c.screenshot) { c.screenshot = p; n++; }
+        }
+      }
+    }
+    await saveState();
+    toast(n ? `Moved ${n} image(s) to the images folder.` : 'No embedded images found.');
+    render();
+  },
+
   openAddVideo() {
     document.getElementById('app').insertAdjacentHTML('beforeend', `
     <div class="modal-bg" id="modal"><div class="modal">
@@ -823,6 +1314,9 @@ const actions = {
       <input type="text" id="newAppName" placeholder="Application name">
       <label style="margin-top:8px;display:block">Video Name</label>
       <input type="text" id="newVideoName" placeholder="Video name / description">
+      <label style="margin-top:8px;display:block">Upload Video (MP4, optional)</label>
+      <input type="file" id="newVideoFile" accept="video/mp4" ${dirHandle ? '' : 'disabled'}>
+      <p class="small" style="margin-top:6px">${dirHandle ? 'Saved in the videos folder as "Application - Video Name - R1.mp4".' : 'Video upload needs data-folder mode.'} The entry is created as <b>Pending Peer Review</b>.</p>
       <div class="flexgap" style="margin-top:12px"><button data-action="saveNewVideo">Save</button><button class="secondary" data-action="closeModal">Cancel</button></div>
     </div></div>`);
   },
@@ -830,10 +1324,24 @@ const actions = {
   async saveNewVideo() {
     const appName = document.getElementById('newAppName').value.trim();
     const name = document.getElementById('newVideoName').value.trim();
+    const fileInput = document.getElementById('newVideoFile');
+    const file = fileInput && fileInput.files[0];
     if (!name) return;
+    const id = uid();
+    let info = null;
+    if (file && dirHandle) {
+      toast('Uploading video...');
+      try { info = await uploadVideoFile(file, appName, name, 1); }
+      catch (e) { console.error(e); toast('Video upload failed — entry not created'); return; }
+    }
     await loadState();
-    const newVideo = { id: uid(), appName, name, status:'pending_review', round:1, lock:null, addedBy: currentUser.name, addedAt: nowStr(), comments:[], durationSec:null, auditLog:[] };
-    logAudit(newVideo, 'Video Created', `App: ${appName || 'N/A'}`);
+    const newVideo = {
+      id, appName, name, status:'pending_peer_review', peerPhase:'initial', peerCycle:0,
+      round:1, lock:null, addedBy: currentUser.name, addedAt: nowStr(),
+      comments:[], durationSec:null, auditLog:[]
+    };
+    logAudit(newVideo, 'Video Created', `App: ${appName || 'N/A'} — ready for peer review`);
+    if (info) attachVideoInfo(newVideo, info);
     state.videos.push(newVideo);
     await saveState();
     actions.closeModal();
@@ -845,9 +1353,12 @@ const actions = {
     if (!v) return;
     document.getElementById('app').insertAdjacentHTML('beforeend', `
     <div class="modal-bg" id="editNameModal"><div class="modal">
-      <h3>Edit Video Name</h3>
-      <label>Video Name</label>
+      <h3>Edit Entry Details</h3>
+      <label>Application Name</label>
+      <input type="text" id="editAppNameInput" value="${(v.appName || '').replace(/"/g,'&quot;')}">
+      <label style="margin-top:8px;display:block">Video Name</label>
       <input type="text" id="editVideoNameInput" value="${v.name.replace(/"/g,'&quot;')}">
+      <p class="small" style="margin-top:6px">Already-uploaded video and image files keep their existing file names; new ones use the updated names.</p>
       <div class="flexgap" style="margin-top:12px">
         <button data-action="saveEditedName" data-id="${v.id}">Save</button>
         <button class="secondary" data-action="closeEditNameModal">Cancel</button>
@@ -856,23 +1367,114 @@ const actions = {
   },
   closeEditNameModal() { document.getElementById('editNameModal')?.remove(); },
   async saveEditedName(el, id) {
+    await loadState();
     const v = findVideo(id);
     if (!v) return;
     const newName = document.getElementById('editVideoNameInput').value.trim();
-    if (!newName) { toast('Name cannot be empty'); return; }
+    const newApp = document.getElementById('editAppNameInput').value.trim();
+    if (!newName) { toast('Video name cannot be empty'); return; }
     if (v.addedBy !== currentUser.name || currentUser.role !== 'developer') {
-      toast('Only the developer who created this entry can rename it');
+      toast('Only the developer who created this entry can edit it');
       actions.closeEditNameModal();
       return;
     }
-    const oldName = v.name;
-    v.name = newName;
-    logAudit(v, 'Video Renamed', `"${oldName}" → "${newName}"`);
-    await saveState();
+    const changes = [];
+    if (newName !== v.name) { changes.push(`Video name: "${v.name}" → "${newName}"`); v.name = newName; }
+    if (newApp !== (v.appName || '')) { changes.push(`Application: "${v.appName || ''}" → "${newApp}"`); v.appName = newApp; }
+    if (changes.length) {
+      logAudit(v, 'Entry Details Edited', changes.join('; '));
+      await saveState();
+    }
     actions.closeEditNameModal();
     render();
   },
 
+  /* ===== PEER REVIEW ACTIONS ===== */
+  async startPeerReview(el, id) {
+    await loadState();
+    const v = findVideo(id);
+    if (!v) return;
+    if (v.status !== 'pending_peer_review') { toast('This entry is no longer pending peer review'); render(); return; }
+    if (v.lock && v.lock.role && !(v.lock.by === currentUser.name && v.lock.role === 'peer')) { toast('Locked by someone else'); render(); return; }
+    if (isPeerConflict(v)) { toast('The developer who created or fixed this entry cannot peer review it'); render(); return; }
+    const val = v.peerPhase === 'validation';
+    v.status = 'in_peer_review';
+    v.peerCycle = (v.peerCycle || 0) + 1;
+    v.lock = { role:'peer', by: currentUser.name, at: nowStr() };
+    logAudit(v, 'Lock Acquired', `Peer reviewer started ${val ? 'peer validation' : 'peer review'} (cycle ${v.peerCycle})`);
+    logAudit(v, 'Status Change', 'pending_peer_review → in_peer_review');
+    await saveState();
+    activeVideoId = id; screen = 'peer'; render();
+  },
+  openPeer(el, id) { activeVideoId = id; screen = 'peer'; render(); },
+
+  async peerReviewComplete() {
+    await loadState();
+    const v = findVideo(activeVideoId);
+    if (!v || v.status !== 'in_peer_review') { toast('This entry is not in peer review'); screen = 'dashboard'; render(); return; }
+    showDecisionModal(activeVideoId);
+  },
+  openDecision(el, id) { showDecisionModal(id); },
+  closeDecision() { document.getElementById('decisionModal')?.remove(); },
+
+  async peerSendBack() {
+    const note = (document.getElementById('decisionNote')?.value || '').trim();
+    await loadState();
+    const v = findVideo(decisionVideoId);
+    if (!v || !['in_peer_review','peer_reviewed'].includes(v.status)) { toast('This entry is no longer awaiting a peer decision'); actions.closeDecision(); screen = 'dashboard'; render(); return; }
+    const val = v.peerPhase === 'validation';
+    v.status = 'peer_returned'; v.lock = null; v.peerReturnNote = note;
+    logAudit(v, 'Sent Back to Developer', `Peer ${val ? 'validation' : 'review'} complete — returned to developer${note ? ' — Note: "' + note + '"' : ''}`);
+    logAudit(v, 'Status Change', 'in_peer_review → peer_returned');
+    await saveState();
+    actions.closeDecision();
+    toast('Peer review complete — sent back to the developer.');
+    screen = 'dashboard'; render();
+  },
+  async peerContinue() {
+    await loadState();
+    const v = findVideo(decisionVideoId);
+    if (!v || !['in_peer_review','peer_reviewed'].includes(v.status)) { toast('This entry is no longer awaiting a peer decision'); actions.closeDecision(); screen = 'dashboard'; render(); return; }
+    const val = v.peerPhase === 'validation';
+    let resolved = 0, open = 0;
+    v.comments.forEach(c => {
+      if (c.origin !== 'peer') return;
+      if (c.peerStatus === 'approved') {
+        if (c.fixStatus !== 'approved') { c.fixStatus = 'approved'; resolved++; }
+      } else if (!c.notBug) { open++; }
+    });
+    const nextStatus = val ? 'fixed' : 'pending_review';
+    v.status = nextStatus; v.lock = null; v.peerReturnNote = '';
+    logAudit(v, 'Continued to Reviewer', `Peer comments passed to reviewer cycle (${resolved} resolved at peer stage, ${open} open)`);
+    logAudit(v, 'Status Change', `in_peer_review → ${nextStatus}`);
+    await saveState();
+    actions.closeDecision();
+    toast('Passed to the Reviewer cycle along with the peer comments.');
+    screen = 'dashboard'; render();
+  },
+
+  async startPeerFix(el, id) {
+    await loadState();
+    const v = findVideo(id);
+    if (!v) return;
+    if (v.status !== 'peer_returned') { toast('This entry is not awaiting peer fixes'); render(); return; }
+    if (v.lock && v.lock.role && !(v.lock.by === currentUser.name && v.lock.role === 'developer')) { toast('Locked by someone else'); render(); return; }
+    v.status = 'in_peer_fix';
+    v.lastFixedBy = currentUser.name;
+    v.lock = { role:'developer', by: currentUser.name, at: nowStr() };
+    logAudit(v, 'Lock Acquired', 'Developer started fixing peer comments');
+    logAudit(v, 'Status Change', 'peer_returned → in_peer_fix');
+    await saveState();
+    activeVideoId = id; screen = 'fix'; render();
+  },
+  peerFixComplete() {
+    const v = findVideo(activeVideoId);
+    const pending = v.comments.filter(c => c.origin === 'peer' && c.peerStatus !== 'approved' && !c.notBug && !c.devStatus);
+    if (pending.length) { toast('Please mark all peer comments before completing.'); return; }
+    showReleaseModal('peerfix');
+  },
+
+  /* ===== REVIEWER / DEVELOPER CYCLE ===== */
   async startReview(el, id) {
     await loadState();
     const v = findVideo(id);
@@ -890,6 +1492,7 @@ const actions = {
     const v = findVideo(id);
     if (v.lock && v.lock.role && !(v.lock.by === currentUser.name && v.lock.role === 'developer')) { toast('Locked by someone else'); render(); return; }
     v.status = 'in_fix';
+    v.lastFixedBy = currentUser.name;
     v.lock = { role:'developer', by: currentUser.name, at: nowStr() };
     logAudit(v, 'Lock Acquired', `Developer started fixing Round ${v.round}`);
     logAudit(v, 'Status Change', `reviewed → in_fix`);
@@ -911,7 +1514,10 @@ const actions = {
     await saveState();
     activeVideoId = id; screen = 'review'; render();
   },
-  openSignedOff(el, id) { activeVideoId = id; screen = 'signedoff'; render(); },
+  async openSignedOff(el, id) {
+    await ensureArchive(id);
+    activeVideoId = id; screen = 'signedoff'; render();
+  },
   backToDashboard() { screen = 'dashboard'; render(); },
 
   browseVideo() {
@@ -954,23 +1560,27 @@ const actions = {
     const text = textEl.value.trim();
     if (!text) { toast('Enter a comment'); return; }
     if (!video.src) { toast('Browse a video first'); return; }
-    const v = findVideo(activeVideoId);
     const currentTimeAtSubmit = video.currentTime;
     const canvas = document.createElement('canvas');
     const MAX_W = 1280;
     canvas.width = Math.min(video.videoWidth || MAX_W, MAX_W);
     canvas.height = canvas.width * (video.videoHeight / video.videoWidth);
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-    const screenshotDataUrl = captureScreenshot(canvas, 0.92);
+    const dataUrl = captureScreenshot(canvas, 0.92);
     const commentType = recognition ? 'voice' : 'text';
-    v.comments.push({
-      id: uid(), time: currentTimeAtSubmit, screenshot: screenshotDataUrl,
-      text, type: commentType, source:'manual',
-      loggedBy: currentUser.name, loggedAt: nowStr(), round: v.round,
-      devStatus: null, devNote:'', fixStatus: null, followupText:'', editedAt: null
-    });
-    logAudit(v, 'Comment Added', `[${commentType}] at ${fmtTime(currentTimeAtSubmit)}: "${truncateText(text, 80)}"`);
+    const isPeer = currentUser.role === 'peer';
+    const cid = uid();
     textEl.value = '';
+    const pre = findVideo(activeVideoId);
+    const screenshot = await storeImage(dataUrl, imageBaseName(pre, isPeer, currentTimeAtSubmit));
+    const v = findVideo(activeVideoId);
+    v.comments.push({
+      id: cid, time: currentTimeAtSubmit, screenshot,
+      text, type: commentType, source:'manual', origin: isPeer ? 'peer' : 'reviewer',
+      loggedBy: currentUser.name, loggedAt: nowStr(), round: v.round,
+      devStatus: null, devNote:'', fixStatus: null, peerStatus: null, followupText:'', editedAt: null
+    });
+    logAudit(v, isPeer ? 'Peer Comment Added' : 'Comment Added', `[${commentType}] at ${fmtTime(currentTimeAtSubmit)}: "${truncateText(text, 80)}"`);
     await saveState();
     renderCommentsPanel();
     renderResolvedPanel();
@@ -983,13 +1593,16 @@ const actions = {
     if (video && c) video.currentTime = c.time;
   },
 
-  viewScreenshot(el) { openLightbox(el.dataset.src); },
+  viewScreenshot(el) { if (el.src) openLightbox(el.src); },
 
+  /* Own comments, or (Reviewer) comments logged by a peer reviewer */
   editComment(el, id) {
     const v = findVideo(activeVideoId);
     const c = v.comments.find(x => x.id === id);
     if (!c) return;
-    if (c.loggedBy !== currentUser.name) { toast('You can only edit your own comments'); return; }
+    const own = c.loggedBy === currentUser.name;
+    const reviewerOnPeer = currentUser.role === 'reviewer' && c.origin === 'peer';
+    if (!own && !reviewerOnPeer) { toast('You can only edit your own comments'); return; }
     const newText = prompt('Edit comment:', c.text);
     if (newText === null) return;
     const trimmed = newText.trim();
@@ -997,8 +1610,39 @@ const actions = {
     const oldText = c.text;
     c.text = trimmed;
     c.editedAt = nowStr();
-    logAudit(v, 'Comment Edited', `"${truncateText(oldText,60)}" → "${truncateText(trimmed,60)}"`);
+    c.editedBy = currentUser.name;
+    logAudit(v, 'Comment Edited', `${own ? '' : '(peer comment by ' + c.loggedBy + ') '}"${truncateText(oldText,60)}" → "${truncateText(trimmed,60)}"`);
     saveState();
+    renderCommentsPanel();
+    renderResolvedPanel();
+  },
+
+  /* Reviewer marks a peer comment as not a bug -> yellow, counts as resolved, not sent to developer */
+  async markNotBug(el, id) {
+    const v = findVideo(activeVideoId);
+    const c = v.comments.find(x => x.id === id);
+    if (!c) return;
+    if (currentUser.role !== 'reviewer' || c.origin !== 'peer') { toast('Only the Reviewer can mark peer comments as not a bug'); return; }
+    if (!confirm('Mark this peer comment as "Not a Bug"?\n\n"' + truncateText(c.text, 100) + '"\n\nIt will turn yellow and will not be sent to the developer.')) return;
+    c.fixStatusBefore = c.fixStatus || null;
+    c.notBug = true;
+    c.notBugBy = currentUser.name;
+    c.fixStatus = 'approved';
+    logAudit(v, 'Marked Not a Bug', `at ${fmtTime(c.time)}: "${truncateText(c.text, 80)}" (peer comment by ${c.loggedBy})`);
+    await saveState();
+    renderCommentsPanel();
+    renderResolvedPanel();
+  },
+  async undoNotBug(el, id) {
+    const v = findVideo(activeVideoId);
+    const c = v.comments.find(x => x.id === id);
+    if (!c || !c.notBug) return;
+    c.notBug = false;
+    c.fixStatus = c.fixStatusBefore || null;
+    delete c.fixStatusBefore;
+    delete c.notBugBy;
+    logAudit(v, 'Undo Not a Bug', `at ${fmtTime(c.time)}: "${truncateText(c.text, 80)}"`);
+    await saveState();
     renderCommentsPanel();
     renderResolvedPanel();
   },
@@ -1032,14 +1676,18 @@ const actions = {
         v.status = 'signed_off'; v.lock = { role:'locked', by:'system', at: nowStr() };
         logAudit(v, 'Status Change', 'in_validation → signed_off');
         logAudit(v, 'Video Signed Off', `All comments approved in Round ${v.round}`);
-        toast('All fixes approved — Video Signed Off!');
+        let archived = false;
+        try { archived = await archiveSignedOff(v); }
+        catch (e) { console.error('Archive failed, keeping full record in main file:', e); toast('Could not write the archive — details kept in the main file (will retry automatically).'); }
+        if (!archived) await saveState();
+        toast(archived ? 'All fixes approved — Video Signed Off and archived!' : 'All fixes approved — Video Signed Off!');
       } else {
         v.status = 'reviewed'; v.lock = null;
         logAudit(v, 'Lock Released', `Reviewer submitted validation Round ${v.round}, ${open.length} item(s) still open`);
         logAudit(v, 'Status Change', 'in_validation → reviewed');
+        await saveState();
         toast('Some items still open — sent back to developer.');
       }
-      await saveState();
     }
     screen = 'dashboard'; render();
   },
@@ -1063,27 +1711,60 @@ const actions = {
     renderFixPanel();
     renderFixResolvedPanel();
   },
-  async allFixesComplete() {
+  allFixesComplete() {
     const v = findVideo(activeVideoId);
-    const pending = v.comments.filter(c => !c.devStatus);
+    const pending = v.comments.filter(c => !c.devStatus && c.fixStatus !== 'approved');
     if (pending.length) { toast('Please mark all comments before completing.'); return; }
-    const confirmUpload = confirm('Confirm: Have you uploaded the latest MP4 file to SharePoint?');
-    if (confirmUpload) {
-      v.status = 'fixed'; v.lock = null;
-      logAudit(v, 'Lock Released', `Developer completed all fixes for Round ${v.round}`);
-      logAudit(v, 'Status Change', 'in_fix → fixed');
-      logAudit(v, 'SharePoint Upload Confirmed', '');
-      await saveState();
-      toast('Marked fixed and uploaded. Sent to reviewer.');
-      screen = 'dashboard'; render();
+    showReleaseModal('fix');
+  },
+
+  closeRelease() { document.getElementById('releaseModal')?.remove(); },
+  async confirmRelease() {
+    const kind = releaseKind;
+    const input = document.getElementById('releaseVideoInput');
+    const file = input && input.files[0];
+    const vId = activeVideoId;
+    if (!file && dirHandle && !confirm('No new video selected. Peers/reviewers will keep using the previously uploaded video. Release anyway?')) return;
+    document.getElementById('releaseModal')?.remove();
+    let info = null;
+    if (file && dirHandle) {
+      toast('Uploading video...');
+      const cur = findVideo(vId);
+      try { info = await uploadVideoFile(file, cur.appName, cur.name, releaseRoundFor(cur, kind)); }
+      catch (e) { console.error(e); toast('Video upload failed — not released'); return; }
     }
+    await loadState();
+    const v = findVideo(vId);
+    if (!v) return;
+    if (info) attachVideoInfo(v, info);
+    if (kind === 'peerfix') {
+      v.status = 'pending_peer_review'; v.lock = null;
+      logAudit(v, 'Lock Released', 'Developer completed peer fixes');
+      logAudit(v, 'Status Change', 'in_peer_fix → pending_peer_review');
+      await saveState();
+      toast('Peer fixes completed. Sent back to the peer reviewer.');
+    } else {
+      v.status = 'pending_peer_review';
+      v.peerPhase = 'validation';
+      v.lock = null;
+      logAudit(v, 'Lock Released', `Developer completed all fixes for Round ${v.round}`);
+      logAudit(v, 'Status Change', 'in_fix → pending_peer_review (peer validation)');
+      await saveState();
+      toast('Fixes completed. Sent to the peer reviewer for peer validation.');
+    }
+    screen = 'dashboard'; render();
   },
 
   async approveFix(el, id) {
     const v = findVideo(activeVideoId);
     const c = v.comments.find(x => x.id === id);
-    c.fixStatus = 'approved';
-    logAudit(v, 'Fix Approved', `at ${fmtTime(c.time)}: "${truncateText(c.text, 80)}"`);
+    if (currentUser.role === 'peer') {
+      c.peerStatus = 'approved';
+      logAudit(v, 'Peer Verified Fix', `at ${fmtTime(c.time)}: "${truncateText(c.text, 80)}"`);
+    } else {
+      c.fixStatus = 'approved';
+      logAudit(v, 'Fix Approved', `at ${fmtTime(c.time)}: "${truncateText(c.text, 80)}"`);
+    }
     await saveState();
     renderCommentsPanel();
     renderResolvedPanel();
@@ -1093,21 +1774,34 @@ const actions = {
     const c = v.comments.find(x => x.id === id);
     const txt = prompt('Follow-up note:');
     if (txt) {
-      c.fixStatus = 'followup'; c.followupText = txt; c.devStatus = null;
-      logAudit(v, 'Follow-up Added', `at ${fmtTime(c.time)} — Note: "${txt}"`);
+      if (currentUser.role === 'peer') {
+        c.peerStatus = 'followup'; c.followupText = txt; c.devStatus = null;
+        logAudit(v, 'Peer Follow-up Added', `at ${fmtTime(c.time)} — Note: "${txt}"`);
+      } else {
+        c.fixStatus = 'followup'; c.followupText = txt; c.devStatus = null;
+        logAudit(v, 'Follow-up Added', `at ${fmtTime(c.time)} — Note: "${txt}"`);
+      }
     }
     await saveState();
     renderCommentsPanel();
     renderResolvedPanel();
   },
+
+  /* Bulk approval now automatically completes the review */
   async markAllFixed() {
     const v = findVideo(activeVideoId);
-    let count = 0;
-    v.comments.forEach(c => { if (c.devStatus === 'addressed' && c.fixStatus !== 'approved') { c.fixStatus = 'approved'; count++; } });
-    if (count > 0) logAudit(v, 'Bulk Approve', `${count} addressed comment(s) marked approved`);
+    if (!v || v.status !== 'in_validation') return;
+    const toApprove = v.comments.filter(c => c.devStatus === 'addressed' && c.fixStatus !== 'approved');
+    const remaining = v.comments.filter(c => c.fixStatus !== 'approved' && c.devStatus !== 'addressed').length;
+    const msg = `Approve ${toApprove.length} addressed fix(es) and complete the review?\n\n` +
+      (remaining === 0
+        ? 'All comments will be approved, so the video will be SIGNED OFF.'
+        : `${remaining} comment(s) are still open (not addressed by the developer), so the video will be sent BACK TO THE DEVELOPER.`);
+    if (!confirm(msg)) return;
+    toApprove.forEach(c => { c.fixStatus = 'approved'; });
+    if (toApprove.length) logAudit(v, 'Bulk Approve', `${toApprove.length} addressed comment(s) marked approved — review completed automatically`);
     await saveState();
-    renderCommentsPanel();
-    renderResolvedPanel();
+    await actions.reviewComplete();
   },
   prevComment() {
     const v = findVideo(activeVideoId);
@@ -1127,29 +1821,38 @@ const actions = {
   },
 
   async rollback() {
-    const v = findVideo(activeVideoId);
+    await loadState();
+    let v = findVideo(activeVideoId);
+    if (!v) return;
+    const wasArchived = !!v.archived;
+    if (wasArchived) {
+      let full = null;
+      try { full = (await readArchive()).videos.find(x => x.id === v.id); }
+      catch (e) { toast('Could not read the archive — rollback cancelled'); return; }
+      if (!full) { toast('Archived details not found — rollback cancelled'); return; }
+      const idx = state.videos.findIndex(x => x.id === v.id);
+      state.videos[idx] = full;
+      v = full;
+    }
     const prevRound = v.round;
     v.round += 1;
     v.status = 'fixed'; v.lock = null;
     logAudit(v, 'Rollback', `Reviewer rolled back from Signed Off. Round ${prevRound} → ${v.round}`);
     logAudit(v, 'Status Change', 'signed_off → fixed');
     await saveState();
+    if (wasArchived) {
+      try {
+        const arch = await readArchive();
+        arch.videos = arch.videos.filter(x => x.id !== v.id);
+        await writeArchive(arch);
+      } catch (e) { console.error('Archive cleanup failed:', e); }
+      delete archiveCache[v.id];
+    }
     toast('Rolled back to Fix stage.');
     screen = 'dashboard'; render();
   },
 
-  /* =========================================================
-     AUTO URL SCAN — FIXED
-     Previously, a single on-screen URL that wrapped across two
-     OCR'd text lines was being split into two unrelated
-     "Possible URL/link detected" entries (e.g., one fragment
-     ending at "dev265229" and a second fragment starting with
-     "service-now.com/..."). This caused duplicate, broken
-     observations instead of one clean, complete URL.
-     Fix: normalize OCR text (collapse line breaks/extra spaces)
-     before running the URL regex, and widen the bottom corner
-     crop regions so longer URL bars aren't cut off mid-string.
-     ========================================================= */
+  /* ---- AUTO URL SCAN ---- */
   async autoScanUrls() {
     const video = document.getElementById('reviewVideo');
     if (!video.src) { toast('Browse a video first'); return; }
@@ -1179,17 +1882,25 @@ const actions = {
     progressEl.textContent = `Scan complete. ${pendingObservations.length} observation(s) found.`;
   },
 
-  acceptObs(el, id) {
+  async acceptObs(el, id) {
     const obs = pendingObservations.find(o => o.id === id);
+    if (!obs) return;
+    pendingObservations = pendingObservations.filter(o => o.id !== id);
+    renderObservations();
+    const isPeer = currentUser.role === 'peer';
+    const cid = uid();
+    const pre = findVideo(activeVideoId);
+    const screenshot = await storeImage(obs.screenshot, imageBaseName(pre, isPeer, obs.time));
     const v = findVideo(activeVideoId);
     v.comments.push({
-      id: uid(), time: obs.time, screenshot: obs.screenshot, text: `URL detected (${obs.corner}): ${obs.text}`,
-      type:'text', source:'url-auto', loggedBy: currentUser.name, loggedAt: nowStr(), round: v.round,
-      devStatus: null, devNote:'', fixStatus: null, followupText:'', editedAt: null
+      id: cid, time: obs.time, screenshot, text: `URL detected (${obs.corner}): ${obs.text}`,
+      type:'text', source:'url-auto', origin: isPeer ? 'peer' : 'reviewer',
+      loggedBy: currentUser.name, loggedAt: nowStr(), round: v.round,
+      devStatus: null, devNote:'', fixStatus: null, peerStatus: null, followupText:'', editedAt: null
     });
-    logAudit(v, 'Comment Added', `[auto-url] at ${fmtTime(obs.time)}: ${obs.corner} — ${obs.text}`);
-    pendingObservations = pendingObservations.filter(o => o.id !== id);
-    saveState().then(() => { renderObservations(); renderCommentsPanel(); renderResolvedPanel(); });
+    logAudit(v, isPeer ? 'Peer Comment Added' : 'Comment Added', `[auto-url] at ${fmtTime(obs.time)}: ${obs.corner} — ${obs.text}`);
+    await saveState();
+    renderCommentsPanel(); renderResolvedPanel();
   },
   rejectObs(el, id) {
     pendingObservations = pendingObservations.filter(o => o.id !== id);
@@ -1205,8 +1916,6 @@ function seekVideo(video, t) {
   });
 }
 
-/* UPDATED: bottom regions widened from 28% to 45% width to better capture
-   full-length URL bars, which previously got cut off mid-string. */
 function cornerRegions(canvas) {
   const w = canvas.width, h = canvas.height;
   const cw = Math.floor(w * 0.28), ch = Math.floor(h * 0.28);
@@ -1224,10 +1933,6 @@ function cornerRegions(canvas) {
   });
 }
 
-/* UPDATED: normalizes OCR text first (collapses line breaks and extra
-   whitespace) so a single URL that Tesseract OCR'd across two wrapped
-   lines is treated as one continuous string instead of being split into
-   two separate, broken observations. */
 function extractUrls(text) {
   const normalized = text.replace(/\s*\n\s*/g, '').replace(/\s{2,}/g, ' ');
   const re = /((https?:\/\/|www\.)[^\s]+|[a-zA-Z0-9-]+\.(com|org|net|io|gov|edu)[^\s]*)/gi;
