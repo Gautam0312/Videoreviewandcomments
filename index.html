@@ -40,13 +40,12 @@ th{background:#eef1f3;color:#44535c;border-bottom:2px solid #d3d9de;white-space:
 .b-in_peer_review{background:#0d9488}.b-peer_reviewed{background:#0891b2}.b-peer_returned{background:#b45309}
 .peer-badge{background:#7c3aed;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;margin-right:6px}
 .acc-badge{background:#2e8540;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;margin-right:6px}
-tr.mine td{background:#fff8d6}
-tr.mine:hover td{background:#fff1b0}
-tr.mine td:first-child{border-left:4px solid #f0b400}
+tr.mine td{background:#fff8d6}tr.mine:hover td{background:#fff1b0}tr.mine td:first-child{border-left:4px solid #f0b400}
 .mine-badge{background:#f0b400;color:#3b2f00;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:middle}
 .sn-header{background:var(--nav);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:52px;position:sticky;top:0;z-index:40}
 .sn-logo{font-weight:700;font-size:18px}.sn-logo span{color:var(--accent)}
 .sn-user{display:flex;gap:10px;align-items:center;font-size:13px}
+.sync{font-size:12px;color:#a9bdbf;margin-right:6px}
 .sn-avatar{width:30px;height:30px;border-radius:50%;background:var(--accent);color:#1b2a2c;display:flex;align-items:center;justify-content:center;font-weight:700}
 .sn-role{background:#3d5759;border-radius:10px;padding:2px 10px;font-size:12px;text-transform:capitalize}
 .sn-body{display:flex;min-height:calc(100vh - 52px)}
@@ -104,6 +103,9 @@ video{width:100%;max-height:60vh;background:#000;border-radius:4px}
 .chip{background:#fff;border:1px solid var(--border);border-top:3px solid var(--primary);border-radius:4px;padding:8px 14px;font-size:12px;min-width:110px}.chip b{display:block;font-size:20px}
 .chk-item{display:flex;gap:10px;padding:8px 4px;border-bottom:1px solid #edf0f2;align-items:flex-start;font-size:13px;font-weight:400;color:var(--text);cursor:pointer}
 .chk-item input{width:auto;margin-top:3px}.chk-item.done .t{text-decoration:line-through;color:#8b959b}
+.flow-box{border:2px solid var(--primary);border-radius:4px;padding:8px 14px;background:#eaf4f2;text-align:center;font-weight:600;max-width:600px}
+.flow-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff;border:1px solid var(--border);padding:20px;border-radius:4px;margin-bottom:14px}
+.flow-arrow{font-size:20px;color:var(--primary)}
 </style>
 </head>
 <body>
@@ -122,10 +124,11 @@ let checklistArchive=null,checkTicks={},checkFilter={app:'',cat:''};
 let statusFilters={app:'',status:'',videoSearch:''};
 const ARCHIVE_FILE='signed-off-archive.json';
 /* Roles are assigned by the Manager. First user on an empty team becomes Manager.
-   Names below can always sign in as Manager (safety net). */
+   Names below can always sign in as Manager (safety net). Names are NOT case-sensitive. */
 const ROLES=['developer','peer','reviewer','manager'];
 const ROLE_TITLES={developer:'Developer',peer:'Peer Reviewer',reviewer:'Reviewer',manager:'Manager'};
 const BOOTSTRAP_MANAGERS=['Gautam'];
+const sameName=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
 const isManager=()=>currentUser.role==='manager';
 const canAddVideo=()=>['developer','peer','manager'].includes(currentUser.role);
 const cacheKey=v=>v.id+'_r'+v.round+'_'+(v.videoFile||'');
@@ -148,7 +151,8 @@ function statusLabel(v){
   }
 }
 const originBadge=c=>(c.origin==='peer'?'<span class="peer-badge">Peer</span>':'')+(c.acceptedByReviewer?'<span class="acc-badge">Reviewer ✓</span>':'');
-const isPeerConflict=v=>currentUser.name===v.addedBy||currentUser.name===v.lastFixedBy;
+const isPeerConflict=v=>sameName(currentUser.name,v.addedBy)||sameName(currentUser.name,v.lastFixedBy);
+const lockedByOther=(v,role)=>!!(v.lock&&v.lock.role&&!(sameName(v.lock.by,currentUser.name)&&v.lock.role===role));
 const safeName=s=>(s||'').replace(/[\\\/:*?"<>|]+/g,'-').replace(/\s+/g,' ').trim();
 const editedInfo=c=>c.editedAt?`(edited ${c.editedAt}${c.editedBy?' by '+c.editedBy:''})`:'';
 function videoStats(v){
@@ -188,6 +192,7 @@ function normalizeState(){
   if(!Array.isArray(state.team))state.team=[];
   const known=new Set(state.applications.map(a=>(a.name||'').toLowerCase()));
   state.videos.forEach(v=>{const n=videoApp(v);if(n&&!known.has(n.toLowerCase())){state.applications.push({id:appIdFor(n),name:n,createdBy:'(from existing videos)',createdAt:'',rdvLink:''});known.add(n.toLowerCase());}});
+  baseCopy=JSON.parse(JSON.stringify(state));
 }
 function appList(){
   const l=state.applications.slice().sort((a,b)=>a.name.localeCompare(b.name));
@@ -306,7 +311,7 @@ async function archiveSignedOff(v){
   const i=arch.videos.findIndex(x=>x.id===v.id);
   if(i>=0)arch.videos[i]=full;else arch.videos.push(full);
   await writeArchive(arch);
-  const stub={id:v.id,appName:v.appName,name:v.name,status:'signed_off',round:v.round,lock:v.lock,addedBy:v.addedBy,addedAt:v.addedAt,durationSec:v.durationSec||null,peerPhase:v.peerPhase,archived:true,signedOffAt:nowStr(),stats:videoStats(v),comments:[],auditLog:[]};
+  const stub={id:v.id,appName:v.appName,name:v.name,status:'signed_off',round:v.round,lock:v.lock,addedBy:v.addedBy,addedAt:v.addedAt,lastFixedBy:v.lastFixedBy||'',durationSec:v.durationSec||null,peerPhase:v.peerPhase,archived:true,signedOffAt:nowStr(),stats:videoStats(v),comments:[],auditLog:[]};
   const idx=state.videos.findIndex(x=>x.id===v.id);
   if(idx>=0)state.videos[idx]=stub;
   delete archiveCache[v.id];
@@ -365,7 +370,7 @@ async function pickFile(mode){
       await dirHandle.getDirectoryHandle('images',{create:true});
       await dirHandle.getDirectoryHandle('videos',{create:true});
       const f=await fileHandle.getFile();
-      if(f.size===0){state={videos:[],applications:[],team:[],__lastModified:null};await saveState();}
+      if(f.size===0){state={videos:[],applications:[],team:[],__lastModified:null};normalizeState();await saveState();}
       else await loadState();
       toast('Data folder connected: '+dirHandle.name);
     }else{
@@ -400,46 +405,137 @@ async function loadState(){
     normalizeState();
   }catch(e){console.error(e);toast('⚠️ Data file appears corrupted or incomplete — changes were not loaded.');}
 }
-async function saveState(){
-  if(useLocalStorageFallback){state.__lastModified=Date.now();localStorage.setItem('vrt_data',JSON.stringify(state));return;}
+/* ===== SYNC: merge-safe read-modify-write + heartbeat ===== */
+const HEARTBEAT_MS=3000;
+let baseCopy={videos:[],applications:[],team:[]};
+let pendingSaves=0,saveChain=Promise.resolve(),lastSyncAt=null,syncMode='ok',beating=false;
+const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const clone=o=>JSON.parse(JSON.stringify(o));
+const syncText=()=>syncMode==='saving'?'⟳ Saving…':syncMode==='err'?'⚠ Sync problem':'● Live'+(lastSyncAt?' · '+lastSyncAt.toLocaleTimeString():'');
+function setSyncInd(m){syncMode=m;if(m==='ok')lastSyncAt=new Date();const el=document.getElementById('syncInd');if(el)el.textContent=syncText();}
+/* three-way merge of a list: B = last loaded, M = mine, D = on disk now */
+function mergeList(B,M,D,key,conflict){
+  const bm=new Map(B.map(x=>[key(x),x])),mm=new Map(M.map(x=>[key(x),x])),dm=new Map(D.map(x=>[key(x),x]));
+  const out=[];
+  D.forEach(d=>{
+    const k=key(d),m=mm.get(k),b=bm.get(k);
+    if(!m){if(b)return;out.push(d);return;}
+    if(!b){out.push(conflict?conflict(undefined,m,d):m);return;}
+    if(jeq(m,b))out.push(d);
+    else if(jeq(d,b))out.push(m);
+    else out.push(conflict?conflict(b,m,d):m);
+  });
+  M.forEach(m=>{
+    const k=key(m);if(dm.has(k))return;
+    const b=bm.get(k);
+    if(!b||!jeq(m,b))out.push(m);
+  });
+  return out;
+}
+function mergeObj(b,m,d){
+  b=b||{};const o={};
+  new Set([...Object.keys(m),...Object.keys(d)]).forEach(k=>{const v=jeq(m[k],b[k])?d[k]:m[k];if(v!==undefined)o[k]=v;});
+  return o;
+}
+function mergeVideo(b,m,d){
+  const o=mergeObj(b,m,d);b=b||{};
+  o.comments=mergeList(b.comments||[],m.comments||[],d.comments||[],x=>x.id,mergeObj);
+  o.auditLog=mergeList(b.auditLog||[],m.auditLog||[],d.auditLog||[],x=>x.id,(bb,mm)=>mm);
+  return o;
+}
+function mergeState(disk){
+  const d=Object.assign({},disk);
+  ['videos','applications','team'].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[];});
+  const B=baseCopy;
+  d.videos=mergeList(B.videos||[],state.videos,d.videos,x=>x.id,mergeVideo);
+  d.applications=mergeList(B.applications||[],state.applications,d.applications,x=>x.id,mergeObj);
+  d.team=mergeList(B.team||[],state.team,d.team,x=>(x.name||'').toLowerCase(),mergeObj);
+  return d;
+}
+function applyMerged(m){
+  if(m!==state){state.videos=m.videos;state.applications=m.applications;state.team=m.team;}
+  state.__lastModified=m.__lastModified;
+  baseCopy=clone(state);
+}
+async function doSave(){
+  if(useLocalStorageFallback){
+    let disk=null;try{disk=JSON.parse(localStorage.getItem('vrt_data')||'null');}catch(e){}
+    const m=disk?mergeState(disk):state;
+    m.__lastModified=Date.now();
+    localStorage.setItem('vrt_data',JSON.stringify(m));
+    applyMerged(m);return;
+  }
   if(!fileHandle)return;
-  const w=await fileHandle.createWritable();
-  await w.write(JSON.stringify(state,null,2));await w.close();
-  state.__lastModified=(await fileHandle.getFile()).lastModified;
+  for(let i=0;i<4;i++){
+    const f=await fileHandle.getFile(),lm=f.lastModified,text=await f.text();
+    let disk=null,bad=false;
+    if(text){try{disk=JSON.parse(text);}catch(e){bad=true;}}
+    if(bad)toast('⚠️ Data file was unreadable — rewriting it from this session.');
+    const merged=(disk&&!bad)?mergeState(disk):state;
+    if(i<3&&(await fileHandle.getFile()).lastModified!==lm)continue;
+    const w=await fileHandle.createWritable();
+    await w.write(JSON.stringify(merged,null,2));await w.close();
+    merged.__lastModified=(await fileHandle.getFile()).lastModified;
+    applyMerged(merged);return;
+  }
+}
+function saveState(){
+  pendingSaves++;setSyncInd('saving');
+  saveChain=saveChain.then(doSave)
+    .catch(e=>{console.error(e);setSyncInd('err');toast('⚠️ Could not save — check folder access');})
+    .finally(()=>{pendingSaves--;if(!pendingSaves&&syncMode!=='err')setSyncInd('ok');});
+  return saveChain;
 }
 function syncCurrentUserRole(){
   if(!currentUser.role)return;
-  const low=currentUser.name.toLowerCase();
-  const m=state.team.find(t=>t.name.toLowerCase()===low);
+  const m=state.team.find(t=>sameName(t.name,currentUser.name));
   if(!m){
-    if(state.team.length&&!BOOTSTRAP_MANAGERS.some(x=>x.toLowerCase()===low)){toast('You are no longer in the team.');currentUser={name:'',role:''};screen='init';}
+    if(state.team.length&&!BOOTSTRAP_MANAGERS.some(x=>sameName(x,currentUser.name))){toast('You are no longer in the team.');currentUser={name:'',role:''};screen='init';}
     return;
   }
   if(m.role!==currentUser.role){currentUser.role=m.role;screen='dashboard';toast('Your role is now: '+ROLE_TITLES[m.role]);}
 }
 async function heartbeat(){
-  let changed=false;
-  if(useLocalStorageFallback){
-    const saved=localStorage.getItem('vrt_data');
-    if(saved){try{const p=JSON.parse(saved);if(p.__lastModified!==state.__lastModified){state=p;normalizeState();changed=true;}}catch(e){}}
-  }else if(fileHandle){
-    try{
-      const file=await fileHandle.getFile();
-      if(file.lastModified!==state.__lastModified){const b=state.__lastModified;await loadState();if(state.__lastModified!==b)changed=true;}
-    }catch(e){}
-  }
-  if(!changed)return;
-  const before=screen;
-  syncCurrentUserRole();
-  if(screen!==before){render();return;}
-  toast('Synced latest changes from file');
-  if(['init','managerRecord','team','howto','checklist'].includes(screen))return;
-  if(screen==='review'||screen==='peer'){renderCommentsPanel();renderResolvedPanel();}
-  else if(screen==='fix'){renderFixPanel();renderFixResolvedPanel();}
-  else if(document.querySelector('.modal-bg')){}
-  else render();
+  if(beating||pendingSaves>0)return;
+  beating=true;
+  try{
+    let changed=false;
+    if(useLocalStorageFallback){
+      const raw=localStorage.getItem('vrt_data');
+      if(raw){const p=JSON.parse(raw);if(p.__lastModified!==state.__lastModified){if(pendingSaves>0)return;state=p;normalizeState();changed=true;}}
+    }else if(fileHandle){
+      const f=await fileHandle.getFile();
+      if(f.lastModified!==state.__lastModified){
+        const text=await f.text(),p=text?JSON.parse(text):{};
+        if(pendingSaves>0)return;
+        state=p;state.__lastModified=f.lastModified;normalizeState();changed=true;
+      }
+    }else return;
+    setSyncInd('ok');
+    if(!changed)return;
+    const before=screen;syncCurrentUserRole();
+    if(screen!==before){render();return;}
+    toast('Synced latest changes');
+    const typing=['TEXTAREA','INPUT','SELECT'].includes((document.activeElement||{}).tagName);
+    if(['review','peer','fix'].includes(screen)){
+      const v=findVideo(activeVideoId);
+      if(!v||v.status==='signed_off'||!(v.lock&&sameName(v.lock.by,currentUser.name))){
+        toast('This video was moved or changed by someone else (for example the Manager). Back to your queue.');
+        screen='dashboard';render();return;
+      }
+      if(!typing){
+        if(screen==='fix'){renderFixPanel();renderFixResolvedPanel();}
+        else{renderCommentsPanel();renderResolvedPanel();}
+      }
+      return;
+    }
+    if(['init','howto','managerRecord'].includes(screen)||typing||document.querySelector('.modal-bg'))return;
+    render();
+  }catch(e){console.error(e);setSyncInd('err');}
+  finally{beating=false;}
 }
-setInterval(heartbeat,4000);
+setInterval(heartbeat,HEARTBEAT_MS);
+window.addEventListener('storage',e=>{if(e.key==='vrt_data')heartbeat();});
 /* ============== UTIL ============== */
 function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3000);}
 const findVideo=id=>state.videos.find(v=>v.id===id);
@@ -460,11 +556,10 @@ function isMyQueueItem(v){
   const role=currentUser.role;
   if(role==='manager')return v.status!=='signed_off';
   if((QUEUE_STATUSES[role]||[]).includes(v.status))return true;
-  return (role==='developer'||role==='peer')&&v.addedBy===currentUser.name&&v.status!=='signed_off';
+  return (role==='developer'||role==='peer')&&sameName(v.addedBy,currentUser.name)&&v.status!=='signed_off';
 }
-const canEditOwnName=v=>!v.archived&&v.addedBy===currentUser.name&&(currentUser.role==='developer'||currentUser.role==='peer');
-/* "Mine" highlight: entries created by the signed-in Developer / Peer Reviewer */
-const isMine=v=>(currentUser.role==='developer'||currentUser.role==='peer')&&v.addedBy===currentUser.name;
+const canEditOwnName=v=>!v.archived&&sameName(v.addedBy,currentUser.name)&&(currentUser.role==='developer'||currentUser.role==='peer');
+const isMine=v=>(currentUser.role==='developer'||currentUser.role==='peer')&&sameName(v.addedBy,currentUser.name);
 const mineCls=v=>isMine(v)?' class="mine"':'';
 const mineTag=v=>isMine(v)?'<span class="mine-badge">Mine</span>':'';
 /* ============== SHELL ============== */
@@ -484,7 +579,7 @@ function recNumber(v){const i=state.videos.findIndex(x=>x.id===v.id);return 'VRV
 const roleTitle=()=>ROLE_TITLES[currentUser.role]||'';
 function appHeader(showUser){
   return `<div class="sn-header"><div class="sn-logo">Video <span>Review</span> Tool</div>
-  ${showUser?`<div class="sn-user"><span>${esc(currentUser.name)}</span><span class="sn-role">${esc(roleLabel(currentUser.role))}</span><div class="sn-avatar">${esc((currentUser.name||'?').trim().charAt(0).toUpperCase())}</div></div>`:''}</div>`;
+  ${showUser?`<div class="sn-user"><span id="syncInd" class="sync">${syncText()}</span><span>${esc(currentUser.name)}</span><span class="sn-role">${esc(roleLabel(currentUser.role))}</span><div class="sn-avatar">${esc((currentUser.name||'?').trim().charAt(0).toUpperCase())}</div></div>`:''}</div>`;
 }
 function sideNav(active){
   const q=state.videos.filter(isMyQueueItem).length;
@@ -505,6 +600,7 @@ function sideNav(active){
   ${isManager()?item('','+ New Application','openAddApplication')+`<div class="nav-title">Admin</div>`+item('team','Team &amp; Roles','openTeam',`<span class="nav-count">${state.team.length}</span>`):''}
   <div class="nav-title">Tools</div>
   ${item('checklist','Smart Checklist','openChecklist')}
+  ${isManager()?item('devrank','Developer Ranking','openDevRank'):''}
   ${item('','Export CSV','exportCsv')}
   ${dirHandle?item('','Move Images to Folder','migrateImages'):''}
   ${item('','Refresh','refreshNow')}
@@ -545,6 +641,7 @@ screens.init=function(){
   <p class="small">Enter your name and select your shared data folder. Your role (Developer, Peer Reviewer, Reviewer or Manager) is assigned by the Manager.</p>
   <label>Your Name <span style="color:#dc2626">*</span></label>
   <input type="text" id="userName" value="${esc(currentUser.name)}" placeholder="e.g. Priya">
+  <p class="small" style="margin-top:4px">Names are not case-sensitive (priya = Priya = PRIYA).</p>
   <div style="margin:16px 0"><button class="secondary" style="width:100%" data-action="openDataFolder">Select Data Folder</button>
   <p class="small" style="margin-top:6px">First time? Select an empty folder. <b>The first person to sign in becomes the Manager</b> and then adds the team.</p>
   <p class="small">Older setup? <a href="#" data-action="openLegacyFile">Open a single JSON file</a> (images stay embedded, no video upload, no archive).</p></div>
@@ -647,9 +744,9 @@ screens.team=function(){
   const rows=state.team.map(m=>`<tr><td><b>${esc(m.name)}</b></td>
   <td><select data-change="setMemberRole" data-id="${esc(m.name)}">${ROLES.map(r=>`<option value="${r}" ${m.role===r?'selected':''}>${ROLE_TITLES[r]}</option>`).join('')}</select></td>
   <td>${esc(m.addedBy||'—')}${m.addedAt?' / '+esc(m.addedAt):''}</td><td><button class="danger" data-action="removeMember" data-id="${esc(m.name)}">Remove</button></td></tr>`).join('');
-  shell('team',`<div class="page-head"><div><h2>Team &amp; Roles</h2><div class="sub">Only the Manager can add people and assign roles. People sign in with their name; the role is applied automatically.</div></div></div>
+  shell('team',`<div class="page-head"><div><h2>Team &amp; Roles</h2><div class="sub">Only the Manager can add people and assign roles. People sign in with their name (not case-sensitive); the role is applied automatically.</div></div></div>
   <div class="panel"><h3>Add a team member</h3><div class="filter-row" style="margin-bottom:0">
-  <div><label>Name (exactly as typed at sign-in)</label><input type="text" id="teamName" placeholder="e.g. Priya"></div>
+  <div><label>Name</label><input type="text" id="teamName" placeholder="e.g. Priya"></div>
   <div><label>Role</label><select id="teamRole">${ROLES.map(r=>`<option value="${r}">${ROLE_TITLES[r]}</option>`).join('')}</select></div>
   <div style="flex:0 0 auto;align-self:flex-end"><button data-action="addMember">Add Member</button></div></div></div>
   <div class="panel flush"><table><thead><tr><th>Name</th><th>Role</th><th>Added by / on</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan=4>No team members yet.</td></tr>'}</tbody></table></div>`);
@@ -715,6 +812,36 @@ function checklistText(){
   const {groups}=checklistGroups();
   return 'SMART CHECKLIST'+(checkFilter.app?' — '+checkFilter.app:'')+'\n\n'+Object.keys(groups).sort().map(cat=>cat.toUpperCase()+'\n'+groups[cat].map(i=>`[${checkTicks[i.key]?'x':' '}] ${i.text} (fixed ${i.count}x)`).join('\n')).join('\n\n');
 }
+/* ===== Developer ranking (Manager only) ===== */
+function fmtDur(s){s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+'h ':'')+m+'m '+String(x).padStart(2,'0')+'s';}
+function devRankRows(){
+  const map={};
+  state.team.filter(t=>t.role==='developer').forEach(d=>map[d.name.toLowerCase()]={name:d.name,videos:0,sec:0,fixed:0});
+  state.videos.forEach(v=>{
+    const r=map[(v.lastFixedBy||v.addedBy||'').trim().toLowerCase()];if(!r)return;
+    r.videos++;r.sec+=v.durationSec||0;
+    if(v.archived&&v.stats)r.fixed+=Object.values(v.stats.rounds||{}).reduce((s,x)=>s+x.fixed,0);
+    else r.fixed+=(v.comments||[]).filter(c=>!c.notBug&&(c.fixStatus==='approved'||c.devStatus==='addressed')).length;
+  });
+  const rows=Object.values(map).sort((a,b)=>(b.videos>0)-(a.videos>0)||a.fixed-b.fixed||b.videos-a.videos||a.name.localeCompare(b.name));
+  let rank=0,prev=null;
+  rows.forEach((r,i)=>{
+    if(!r.videos){r.rank='—';return;}
+    if(!prev||prev.fixed!==r.fixed||prev.videos!==r.videos)rank=i+1;
+    r.rank=rank;prev=r;
+  });
+  return rows;
+}
+screens.devrank=function(){
+  if(!isManager()){screen='dashboard';return render();}
+  const rows=devRankRows();
+  shell('devrank',`<div class="page-head"><div><h2>Developer Ranking</h2>
+  <div class="sub">Manager only. Ranked by total issues fixed — the lower, the better. Ties share a rank.</div></div>
+  <button class="secondary" data-action="downloadDevRank">Download CSV</button></div>
+  <div class="panel flush"><table><thead><tr><th>Rank</th><th>Developer</th><th>Videos worked on</th><th>Total video duration</th><th>Issues fixed</th><th>Issues per video</th></tr></thead>
+  <tbody>${rows.map(r=>`<tr><td><b>${r.rank}</b></td><td>${esc(r.name)}</td><td>${r.videos}</td><td>${fmtDur(r.sec)}</td><td>${r.fixed}</td><td>${r.videos?(r.fixed/r.videos).toFixed(1):'—'}</td></tr>`).join('')||'<tr><td colspan=6>No developers in the team yet.</td></tr>'}</tbody></table></div>
+  <p class="small">A video counts toward the developer who last fixed it (or its creator if not fixed yet). Issues fixed = Reviewer-approved or developer-Addressed comments, excluding Not a Bug (archived videos use their saved approved counts). Duration is known only for videos that have been opened in the tool. Developers with no videos are listed last.</p>`);
+};
 /* ===== Manager console ===== */
 const ADMIN_STAGES={
   peer_review:{label:'Pending Peer Review (initial cycle)',status:'pending_peer_review',phase:'initial'},
@@ -782,34 +909,38 @@ screens.managerRecord=function(){
 screens.howto=function(){
   const content=`<div class="page-head"><h2>How to Use This Tool</h2><button class="secondary" data-action="backFromHowTo">Back</button></div>
   <div class="panel"><h2>Quick start</h2>
-  <ol><li>Enter your <b>name</b> and select the shared <b>data folder</b> (same folder for everyone, e.g. a synced OneDrive/SharePoint folder).</li>
-  <li>Click <b>Continue</b>. Your <b>role is assigned by the Manager</b>. The first person to sign in on an empty team becomes the Manager and adds everyone under <b>Team &amp; Roles</b>.</li>
+  <ol><li>Enter your <b>name</b> (not case-sensitive) and select the shared <b>data folder</b> (same folder for everyone).</li>
+  <li>Click <b>Continue</b>. Your <b>role is assigned by the Manager</b>; the first person on an empty team becomes the Manager and adds everyone under <b>Team &amp; Roles</b>.</li>
   <li>You land on your role's <b>Queue</b>.</li></ol>
   <h3>Roles</h3><ul>
-  <li><b>Manager</b> — sets up team and roles, is the only one who adds applications (with their RDV script link) and can edit, override or delete anything (including uploaded videos).</li>
-  <li><b>Developer</b> — adds videos under an application (video upload only), fixes issues, uploads fixed releases (R2, R3…).</li>
-  <li><b>Peer Reviewer</b> — first-level review and validation; can also add videos; cannot peer review a video they created or fixed.</li>
-  <li><b>Reviewer</b> — logs main comments, accepts or rejects peer comments, validates fixes, signs off, can roll back a signed-off video.</li></ul>
-  <h3>Left panel</h3><p><b>Queue</b> (your role's to-do list, shared by everyone with the role) · <b>All Videos</b> · <b>Applications</b> (progress bar per application; click one to see its videos) · <b>Team &amp; Roles</b> (Manager) · <b>Tools</b>: Smart Checklist, Export CSV, Move Images, Refresh.</p>
-  <h3>Your own entries are highlighted</h3><p>When you are signed in as a Developer or Peer Reviewer, entries <b>you created</b> have a yellow row background, a gold left border and a <span class="mine-badge">Mine</span> tag — in the Queue, on Application pages and in All Videos — so you can tell them apart from other people's entries.</p>
-  <h3>Applications and the RDV script link</h3><p>Only the Manager adds applications. When adding one, the Manager enters the <b>SharePoint link to the RDV script</b> (must start with <code>https://</code>; a warning appears if it does not look like SharePoint). <b>All videos under that application use the same link.</b> Everyone sees an <b>RDV Script ↗</b> button on the application page, in the queues, All Videos and the video screens; it opens in a new tab (the tool never contacts the link). The Manager can change it any time with <b>Set / Edit RDV Link</b> on the application page, and every video updates at once. Developers and peer reviewers do not enter links.</p>
-  <h3>Adding a video</h3><p>Developer, Peer Reviewer or Manager: <b>+ New Video</b> → choose the application, enter the name and optionally upload the MP4. It starts as Pending Peer Review. The creator can rename it; only the Manager changes the application.</p>
-  <h3>Peer Reviewer</h3><p>Start Peer Review/Validation (locks it for you) → log comments by text or voice (tagged "Peer") → approve developer fixes or add follow-ups → <b>Peer Review Complete</b>: Send Back to Developer or Continue to Reviewer. During validation you see all Reviewer comments read-only, including accepted peer comments.</p>
-  <h3>Developer</h3><p>Start Peer Fix / Start Fix → mark each comment Addressed or Can't Fix → complete, optionally upload the updated MP4 and release (goes to peer validation first).</p>
-  <h3>Reviewer</h3><p>Start Review / Start Validation. On each open peer comment: <b>Accept as Reviewer comment</b> (green "Reviewer ✓" badge; counts as a Reviewer comment too; Undo Accept available) or <b>Reject — Not a Bug</b> (yellow, counted as resolved, not sent to the developer; Undo available). Approve fixes or add follow-ups; <b>Approve All &amp; Complete Review</b> does both. <b>Review Complete</b> with nothing open shows a pop-up: proceeding moves the video to Signed Off (archived). Otherwise it goes to the Developer.</p>
-  <h3>Smart Checklist</h3><p>Built from comments that were fixed (Reviewer-approved or developer-Addressed; Not-a-Bug excluded; archived videos included). Similar comments are merged with a count, grouped by category, most frequent first. Filter, tick items off, copy or download. Ticks are not saved after leaving the page.</p>
-  <h3>Manager console</h3><p><b>Manage</b> on any video: change application/name; move to any stage, change round, reopen comments, release a lock (reason required); replace or restore the uploaded MP4; edit or delete any comment; delete the video. On an application page: set/edit the RDV link, rename or delete the application (deletes its videos).</p>
-  <p class="small">There are no passwords — roles follow the name typed at sign-in, so use this with a trusted team. Data folder: <code>video-review-data.json</code>, <b>images</b>, <b>videos</b>, and <code>signed-off-archive.json</code>.</p></div>
+  <li><b>Manager</b> — team and roles, applications (with RDV link), override/delete anything, Developer Ranking.</li>
+  <li><b>Developer</b> — adds videos (upload only), fixes issues, uploads fixed releases (R2, R3…).</li>
+  <li><b>Peer Reviewer</b> — peer review and validation; can add videos; cannot review a video they created or fixed.</li>
+  <li><b>Reviewer</b> — main comments, accepts or rejects peer comments, validates fixes, signs off, rolls back.</li></ul>
+  <h3>Left panel</h3><p><b>Queue</b> · <b>All Videos</b> · <b>Applications</b> (progress bar each; click for its videos) · <b>Team &amp; Roles</b> (Manager) · <b>Tools</b>: Smart Checklist, Developer Ranking (Manager), Export CSV, Move Images, Refresh. Your own entries (Developer/Peer) show yellow with a <span class="mine-badge">Mine</span> tag.</p>
+  <h3>Live sync</h3><p>The header shows <b>● Live</b>. Every 3 seconds the tool reads the shared file and refreshes your screen; saving merges your change into the latest file (per video, comment, application, team member) so people working together don't overwrite each other. Same-field clashes: last save wins. If the Manager moves a video you have open you return to your queue. OneDrive/SharePoint folder sync may add a few seconds' delay.</p>
+  <h3>RDV script link</h3><p>The Manager enters the SharePoint link when adding an application (and can edit it on the application page). All its videos share it; everyone sees <b>RDV Script ↗</b>.</p>
+  <h3>Workflow</h3><p><b>Peer Reviewer</b>: Start review → log comments → approve fixes → Send Back or Continue. <b>Developer</b>: Start Fix → mark Addressed / Can't Fix → upload next release. <b>Reviewer</b>: Accept as Reviewer comment or Reject — Not a Bug on peer comments; approve fixes; <b>Approve All &amp; Complete Review</b>; <b>Review Complete</b> with nothing open shows a pop-up that the video moves to Signed Off.</p>
+  <h3>Manager console</h3><p><b>Manage</b>: edit details, move to any stage, change round, reopen comments, release locks (reason required), replace/restore the MP4, edit or delete any comment, delete the video.</p>
+  <p class="small">No passwords — roles follow the name typed at sign-in; use with a trusted team. Data folder: <code>video-review-data.json</code>, <b>images</b>, <b>videos</b>, <code>signed-off-archive.json</code>.</p></div>
+  <div class="flow-wrap"><h3>Review lifecycle</h3>
+  <div class="flow-box">Manager adds Application (RDV link) and Team</div><div class="flow-arrow">↓</div>
+  <div class="flow-box">Developer / Peer adds Video (+ MP4 R1) → Pending Peer Review</div><div class="flow-arrow">↓</div>
+  <div class="flow-box">Peer Review → Send Back to Developer or Continue to Reviewer</div><div class="flow-arrow">↓</div>
+  <div class="flow-box">Reviewer: Review Complete<br><span class="small">nothing open → pop-up → SIGNED OFF ✅</span></div><div class="flow-arrow">↓ open comments</div>
+  <div class="flow-box">Developer fix + upload → Peer Validation → Reviewer Validation (Round+1)</div><div class="flow-arrow">↓</div>
+  <div class="flow-box">All approved → SIGNED OFF ✅ (archived; Reviewer may roll back)</div></div>
   <div class="panel"><h3>Role permissions</h3><table><thead><tr><th>Area</th><th>Developer</th><th>Peer</th><th>Reviewer</th><th>Manager</th></tr></thead><tbody>
-  <tr><td>Team, roles, applications</td><td>View apps</td><td>View apps</td><td>View apps</td><td>Full control</td></tr>
-  <tr><td>RDV script link (per application)</td><td>Open only</td><td>Open only</td><td>Open only</td><td>Set / change</td></tr>
+  <tr><td>Team, roles, applications, RDV link</td><td>View</td><td>View</td><td>View</td><td>Full control</td></tr>
   <tr><td>Add video (upload only)</td><td>Yes</td><td>Yes</td><td>—</td><td>Yes</td></tr>
-  <tr><td>Edit uploaded video</td><td>—</td><td>—</td><td>—</td><td>Yes</td></tr>
+  <tr><td>Rename own video</td><td>Yes</td><td>Yes</td><td>—</td><td>Any, plus application</td></tr>
+  <tr><td>Edit / replace uploaded video</td><td>—</td><td>—</td><td>—</td><td>Yes</td></tr>
   <tr><td>Peer review / validation</td><td>View</td><td>Yes</td><td>View</td><td>Override</td></tr>
   <tr><td>Fixing</td><td>Yes</td><td>View</td><td>View</td><td>Override</td></tr>
   <tr><td>Accept/reject peer comments, sign-off, rollback</td><td>—</td><td>—</td><td>Yes</td><td>Override</td></tr>
   <tr><td>Comments</td><td>Own</td><td>Own</td><td>Own + edit peer</td><td>Edit/delete any</td></tr>
-  <tr><td>Smart Checklist</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr></tbody></table></div>`;
+  <tr><td>Smart Checklist</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+  <tr><td>Developer Ranking</td><td>—</td><td>—</td><td>—</td><td>Yes</td></tr></tbody></table></div>`;
   if(currentUser.role)shell('howto',content);
   else document.getElementById('app').innerHTML=appHeader(false)+`<div class="sn-content" style="max-width:1100px;margin:0 auto">${content}</div>`;
 };
@@ -824,7 +955,7 @@ screens.auditTrail=function(){
 function getAction(v){
   const role=currentUser.role;
   if(role==='manager')return {label:'Manage',action:'openManage'};
-  const mine=v.lock&&v.lock.by===currentUser.name&&v.lock.role===role,val=v.peerPhase==='validation';
+  const mine=v.lock&&sameName(v.lock.by,currentUser.name)&&v.lock.role===role,val=v.peerPhase==='validation';
   if(role==='peer'&&!PEER_STATUSES.includes(v.status))
     return v.status==='signed_off'?{label:'Signed Off (view only)',action:'openSignedOff'}:{label:'Not in peer stage',disabled:true};
   switch(v.status){
@@ -907,7 +1038,7 @@ function renderResolvedPanel(){
   ${c.notBug&&currentUser.role==='reviewer'?`<div class="flexgap" style="margin-top:6px"><button class="secondary" data-action="undoNotBug" data-id="${esc(c.id)}">Undo Not a Bug</button></div>`:''}</div>`).join('')||'<p class="small">Nothing approved yet.</p>');
 }
 function renderCommentCard(c,validation){
-  const mine=c.loggedBy===currentUser.name,rop=currentUser.role==='reviewer'&&c.origin==='peer';
+  const mine=sameName(c.loggedBy,currentUser.name),rop=currentUser.role==='reviewer'&&c.origin==='peer';
   const b=(cls,a,t,dis)=>`<button class="${cls}" data-action="${a}" data-id="${esc(c.id)}" ${dis?'disabled':''}>${t}</button>`;
   const peerBtns=rop?(c.acceptedByReviewer?b('secondary','undoAccept','Undo Accept'):b('success','acceptPeer','Accept as Reviewer comment')+b('warn','markNotBug','Reject — Not a Bug')):'';
   return `<div class="comment-card" id="cmt_${esc(c.id)}">${cmtBody(c,true)}
@@ -945,7 +1076,7 @@ function renderPeerPanel(){
   pauseOnFocus();
 }
 function renderPeerCard(c){
-  const mine=c.loggedBy===currentUser.name,id=esc(c.id);
+  const mine=sameName(c.loggedBy,currentUser.name),id=esc(c.id);
   return `<div class="comment-card" id="cmt_${id}">${cmtBody(c,true)}
   ${c.peerStatus==='followup'?`<div class="small" style="color:#b45309">Peer follow-up: ${esc(c.followupText)}</div>`:''}
   ${c.devStatus?`<div class="small">Developer marked: <b>${esc(c.devStatus)}</b> ${c.devNote?'- '+esc(c.devNote):''}</div>
@@ -1105,8 +1236,8 @@ const actions={
     currentUser.name=name;
     try{await loadState();}catch(e){console.error(e);}
     normalizeState();
-    const low=name.toLowerCase(),boot=BOOTSTRAP_MANAGERS.some(x=>x.trim().toLowerCase()===low);
-    let m=state.team.find(t=>t.name.toLowerCase()===low);
+    const boot=BOOTSTRAP_MANAGERS.some(x=>sameName(x,name));
+    let m=state.team.find(t=>sameName(t.name,name));
     try{
       if(!m){
         if(state.team.length===0||boot){
@@ -1114,7 +1245,7 @@ const actions={
           m={name,role:'manager',addedBy:first?'(first sign-in)':'(built-in manager)',addedAt:nowStr()};
           state.team.push(m);await saveState();
           toast(first?'You are the first user — you are the Manager. Add your team under Team & Roles.':'Signed in as Manager.');
-        }else{alert('Your name is not in the team yet.\n\nAsk the Manager to add you under Team & Roles, then try again (type your name exactly as the Manager entered it).');return;}
+        }else{alert('Your name is not in the team yet.\n\nAsk the Manager to add you under Team & Roles, then try again (capital letters do not matter).');return;}
       }else if(boot&&m.role!=='manager'){m.role='manager';await saveState();}
     }catch(e){console.error(e);toast('Could not save the team list — check the data folder permissions.');return;}
     currentUser.name=m.name;currentUser.role=m.role;
@@ -1153,6 +1284,18 @@ const actions={
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([checklistText()],{type:'text/plain'}));a.download='smart-checklist.txt';a.click();
   },
+  /* developer ranking (Manager only) */
+  async openDevRank(){
+    if(!isManager()){toast('Only the Manager can view this');return;}
+    await loadState();
+    screen='devrank';render();
+  },
+  downloadDevRank(){
+    if(!isManager())return;
+    const rows=[['Rank','Developer','Videos','Duration (seconds)','Issues fixed']].concat(devRankRows().map(r=>[r.rank,r.name,r.videos,Math.round(r.sec),r.fixed]));
+    const csv=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='developer-ranking.csv';a.click();
+  },
   async exportCsv(){
     let archived=[];
     if(dirHandle&&state.videos.some(v=>v.archived)){try{archived=(await readArchive()).videos;}catch(e){toast('Could not read the archive — CSV excludes signed-off details');}}
@@ -1175,7 +1318,7 @@ const actions={
     }
     await saveState();toast(n?`Moved ${n} image(s) to the images folder.`:'No embedded images found.');render();
   },
-  /* applications (Manager) — each application carries the RDV script link used by all its videos */
+  /* applications (Manager) */
   openAddApplication(){
     if(!isManager()){toast('Only the Manager can add applications');return;}
     modal('modal',`<h3>Add New Application</h3><label>Application Name</label><input type="text" id="newApplicationName" placeholder="Application name">
@@ -1243,7 +1386,7 @@ const actions={
     if(!name){toast('Enter a name');return;}
     if(!ROLES.includes(role))return;
     await loadState();
-    if(state.team.some(t=>t.name.toLowerCase()===name.toLowerCase())){toast('That person is already in the team');return;}
+    if(state.team.some(t=>sameName(t.name,name))){toast('That person is already in the team');return;}
     state.team.push({name,role,addedBy:currentUser.name,addedAt:nowStr()});
     await saveState();toast(`${name} added as ${ROLE_TITLES[role]}.`);render();
   },
@@ -1254,7 +1397,7 @@ const actions={
     const m=state.team.find(t=>t.name===name);if(!m){render();return;}
     if(m.role==='manager'&&nr!=='manager'&&state.team.filter(t=>t.role==='manager').length<=1){toast('There must be at least one Manager');render();return;}
     m.role=nr;await saveState();
-    if(m.name.toLowerCase()===currentUser.name.toLowerCase()){currentUser.role=nr;screen='dashboard';}
+    if(sameName(m.name,currentUser.name)){currentUser.role=nr;screen='dashboard';}
     toast(`${name} is now ${ROLE_TITLES[nr]}.`);render();
   },
   async removeMember(el,name){
@@ -1264,7 +1407,7 @@ const actions={
     if(m.role==='manager'&&state.team.filter(t=>t.role==='manager').length<=1){toast('You cannot remove the last Manager');return;}
     if(!confirm(`Remove ${name} from the team? They will no longer be able to sign in.`))return;
     state.team=state.team.filter(t=>t.name!==name);await saveState();
-    if(name.toLowerCase()===currentUser.name.toLowerCase()){currentUser={name:'',role:''};screen='init';}
+    if(sameName(name,currentUser.name)){currentUser={name:'',role:''};screen='init';}
     toast(`${name} removed.`);render();
   },
   /* add video (upload only) / rename */
@@ -1451,7 +1594,7 @@ const actions={
     await loadState();
     const v=findVideo(id);if(!v)return;
     if(v.status!=='pending_peer_review'){toast('This entry is no longer pending peer review');render();return;}
-    if(v.lock&&v.lock.role&&!(v.lock.by===currentUser.name&&v.lock.role==='peer')){toast('Locked by someone else');render();return;}
+    if(lockedByOther(v,'peer')){toast('Locked by someone else');render();return;}
     if(isPeerConflict(v)){toast('The person who created or fixed this entry cannot peer review it');render();return;}
     const val=v.peerPhase==='validation';
     v.status='in_peer_review';v.peerCycle=(v.peerCycle||0)+1;
@@ -1500,7 +1643,7 @@ const actions={
     await loadState();
     const v=findVideo(id);if(!v)return;
     if(v.status!=='peer_returned'){toast('This entry is not awaiting peer fixes');render();return;}
-    if(v.lock&&v.lock.role&&!(v.lock.by===currentUser.name&&v.lock.role==='developer')){toast('Locked by someone else');render();return;}
+    if(lockedByOther(v,'developer')){toast('Locked by someone else');render();return;}
     v.status='in_peer_fix';v.lastFixedBy=currentUser.name;v.lock={role:'developer',by:currentUser.name,at:nowStr()};
     logAudit(v,'Lock Acquired','Developer started fixing peer comments');
     logAudit(v,'Status Change','peer_returned → in_peer_fix');
@@ -1515,7 +1658,7 @@ const actions={
   async startReview(el,id){
     await loadState();
     const v=findVideo(id);if(!v)return;
-    if(v.lock&&v.lock.role&&!(v.lock.by===currentUser.name&&v.lock.role==='reviewer')){toast('Locked by someone else');render();return;}
+    if(lockedByOther(v,'reviewer')){toast('Locked by someone else');render();return;}
     v.status='in_review';v.lock={role:'reviewer',by:currentUser.name,at:nowStr()};
     logAudit(v,'Lock Acquired',`Reviewer started Round ${v.round} review`);
     logAudit(v,'Status Change','pending_review → in_review');
@@ -1525,7 +1668,7 @@ const actions={
   async startFix(el,id){
     await loadState();
     const v=findVideo(id);if(!v)return;
-    if(v.lock&&v.lock.role&&!(v.lock.by===currentUser.name&&v.lock.role==='developer')){toast('Locked by someone else');render();return;}
+    if(lockedByOther(v,'developer')){toast('Locked by someone else');render();return;}
     v.status='in_fix';v.lastFixedBy=currentUser.name;v.lock={role:'developer',by:currentUser.name,at:nowStr()};
     logAudit(v,'Lock Acquired',`Developer started fixing Round ${v.round}`);
     logAudit(v,'Status Change','reviewed → in_fix');
@@ -1535,7 +1678,7 @@ const actions={
   async startValidation(el,id){
     await loadState();
     const v=findVideo(id);if(!v)return;
-    if(v.lock&&v.lock.role&&!(v.lock.by===currentUser.name&&v.lock.role==='reviewer')){toast('Locked by someone else');render();return;}
+    if(lockedByOther(v,'reviewer')){toast('Locked by someone else');render();return;}
     const pr=v.round;
     v.status='in_validation';v.round+=1;v.lock={role:'reviewer',by:currentUser.name,at:nowStr()};
     logAudit(v,'Lock Acquired','Reviewer started validation');
@@ -1594,7 +1737,7 @@ const actions={
   viewScreenshot(el){if(el.src)openLightbox(el.src);},
   editComment(el,id){
     const v=findVideo(activeVideoId),c=v.comments.find(x=>x.id===id);if(!c)return;
-    const own=c.loggedBy===currentUser.name,rop=currentUser.role==='reviewer'&&c.origin==='peer';
+    const own=sameName(c.loggedBy,currentUser.name),rop=currentUser.role==='reviewer'&&c.origin==='peer';
     if(!own&&!rop){toast('You can only edit your own comments');return;}
     const nt=prompt('Edit comment:',c.text);if(nt===null)return;
     const t=nt.trim();if(!t){toast('Comment cannot be empty');return;}
@@ -1602,7 +1745,6 @@ const actions={
     logAudit(v,'Comment Edited',`${own?'':'(peer comment by '+c.loggedBy+') '}"${truncateText(old,60)}" → "${truncateText(t,60)}"`);
     saveState();renderCommentsPanel();renderResolvedPanel();
   },
-  /* Reviewer accepts a peer comment -> it becomes a Reviewer comment as well */
   async acceptPeer(el,id){
     const v=findVideo(activeVideoId),c=v.comments.find(x=>x.id===id);if(!c)return;
     if(currentUser.role!=='reviewer'||c.origin!=='peer'){toast('Only the Reviewer can accept peer comments');return;}
@@ -1635,7 +1777,7 @@ const actions={
   },
   async deleteComment(el,id){
     const v=findVideo(activeVideoId),c=v.comments.find(x=>x.id===id);if(!c)return;
-    if(c.loggedBy!==currentUser.name){toast('You can only delete your own comments');return;}
+    if(!sameName(c.loggedBy,currentUser.name)){toast('You can only delete your own comments');return;}
     const pv=truncateText(c.text,100);
     if(!confirm(`Are you sure you want to delete this comment?\n\n"${pv}"\n\nThis action cannot be undone.`))return;
     logAudit(v,'Comment Deleted',`at ${fmtTime(c.time)}: "${pv}"`);
