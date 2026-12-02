@@ -40,6 +40,10 @@ th{background:#eef1f3;color:#44535c;border-bottom:2px solid #d3d9de;white-space:
 .b-in_peer_review{background:#0d9488}.b-peer_reviewed{background:#0891b2}.b-peer_returned{background:#b45309}
 .peer-badge{background:#7c3aed;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;margin-right:6px}
 .acc-badge{background:#2e8540;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px;margin-right:6px}
+tr.mine td{background:#fff8d6}
+tr.mine:hover td{background:#fff1b0}
+tr.mine td:first-child{border-left:4px solid #f0b400}
+.mine-badge{background:#f0b400;color:#3b2f00;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:middle}
 .sn-header{background:var(--nav);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 20px;height:52px;position:sticky;top:0;z-index:40}
 .sn-logo{font-weight:700;font-size:18px}.sn-logo span{color:var(--accent)}
 .sn-user{display:flex;gap:10px;align-items:center;font-size:13px}
@@ -166,7 +170,6 @@ const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/
 const appIdFor=n=>'app-'+(slug(n)||uid());
 function safeUrl(u){try{const x=new URL(String(u||'').trim());return (x.protocol==='https:'||x.protocol==='http:')?x.href:'';}catch(e){return '';}}
 const appFor=v=>state.applications.find(a=>a.name.toLowerCase()===videoApp(v).toLowerCase());
-/* all videos of an application share the application's link (older per-video links remain a fallback) */
 const rdvUrl=v=>{const a=appFor(v);return safeUrl((a&&a.rdvLink)||v.rdvLink||'');};
 const linkBtn=u=>u?`<a class="btnlink" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open the RDV script on SharePoint">RDV Script ↗</a>`:'';
 const rdvBtn=v=>linkBtn(rdvUrl(v));
@@ -460,6 +463,10 @@ function isMyQueueItem(v){
   return (role==='developer'||role==='peer')&&v.addedBy===currentUser.name&&v.status!=='signed_off';
 }
 const canEditOwnName=v=>!v.archived&&v.addedBy===currentUser.name&&(currentUser.role==='developer'||currentUser.role==='peer');
+/* "Mine" highlight: entries created by the signed-in Developer / Peer Reviewer */
+const isMine=v=>(currentUser.role==='developer'||currentUser.role==='peer')&&v.addedBy===currentUser.name;
+const mineCls=v=>isMine(v)?' class="mine"':'';
+const mineTag=v=>isMine(v)?'<span class="mine-badge">Mine</span>':'';
 /* ============== SHELL ============== */
 const RIBBON_STAGES=['Created','Peer Review','Review','Fix','Peer Validation','Validation','Signed Off'];
 function stageIndex(v){
@@ -553,12 +560,13 @@ screens.init=function(){
 screens.dashboard=function(){
   lastList={screen:'dashboard'};
   const queue=state.videos.filter(isMyQueueItem);
-  const rows=queue.map(v=>`<tr><td><b>${recNumber(v)}</b></td><td>${esc(v.appName||'NA')}</td><td>${esc(v.name)}</td>
+  const rows=queue.map(v=>`<tr${mineCls(v)}><td><b>${recNumber(v)}</b>${mineTag(v)}</td><td>${esc(v.appName||'NA')}</td><td>${esc(v.name)}</td>
   <td><span class="badge b-${v.status}">${statusLabel(v)}</span></td><td>${v.round}</td>
   <td>${v.lock&&v.lock.role?`<span class="lockmsg">🔒 ${roleLabel(v.lock.role)} (${esc(v.lock.by)})</span>`:'—'}</td>
   <td>${videoStats(v).total}</td><td>${esc(v.addedBy)} / ${esc(v.addedAt)}</td><td><div class="flexgap">${rowButtons(v)}</div></td></tr>`).join('');
+  const legend=(currentUser.role==='developer'||currentUser.role==='peer')?' <span class="mine-badge">Mine</span> = entries you created.':'';
   shell('dashboard',`<div class="page-head"><div><h2>${roleTitle()} Queue</h2>
-  <div class="sub">${queue.length} video(s) ${isManager()?'not yet signed off. Use <b>Manage</b> to override anything.':'in the '+roleLabel(currentUser.role)+' queue (shared by everyone with this role).'} ${state.videos.length-queue.length} other(s) — see <a href="#" data-action="openStatusDashboard">All Videos</a> or <a href="#" data-action="openApplications">Applications</a>.</div></div>
+  <div class="sub">${queue.length} video(s) ${isManager()?'not yet signed off. Use <b>Manage</b> to override anything.':'in the '+roleLabel(currentUser.role)+' queue (shared by everyone with this role).'} ${state.videos.length-queue.length} other(s) — see <a href="#" data-action="openStatusDashboard">All Videos</a> or <a href="#" data-action="openApplications">Applications</a>.${legend}</div></div>
   ${canAddVideo()?`<button data-action="openAddVideo">+ Add New Video</button>`:''}</div>
   <div class="panel flush"><table><thead><tr><th>Number</th><th>Application</th><th>Name</th><th>State</th><th>Round</th><th>Assigned (Lock)</th><th>#Comments</th><th>Created</th><th>Action</th></tr></thead>
   <tbody>${rows||'<tr><td colspan=9>Nothing in this queue right now.</td></tr>'}</tbody></table></div>`);
@@ -582,7 +590,7 @@ screens.application=function(){
   const list=state.videos.filter(v=>sameApp(v,a.name)),p=appProgress(a.name),real=a.id!=='__none';
   const rows=list.map(v=>{
     const rs=Object.values(videoStats(v).rounds),lg=rs.reduce((s,r)=>s+r.logged,0),fx=rs.reduce((s,r)=>s+r.fixed,0);
-    return `<tr><td><b>${recNumber(v)}</b></td><td>${esc(v.name)}</td><td><span class="badge b-${v.status}">${statusLabel(v)}</span><br><span class="small">${esc(withWhomText(v))}</span></td><td>${v.round}</td><td>${fx}/${lg} fixed</td><td><div class="flexgap">${rowButtons(v)}</div></td></tr>`;
+    return `<tr${mineCls(v)}><td><b>${recNumber(v)}</b>${mineTag(v)}</td><td>${esc(v.name)}</td><td><span class="badge b-${v.status}">${statusLabel(v)}</span><br><span class="small">${esc(withWhomText(v))}</span></td><td>${v.round}</td><td>${fx}/${lg} fixed</td><td><div class="flexgap">${rowButtons(v)}</div></td></tr>`;
   }).join('');
   const link=safeUrl(a.rdvLink);
   shell('app:'+a.id,`<div class="page-head"><div><h2>${esc(a.label||a.name)}</h2><div class="sub">Added by ${esc(a.createdBy||'—')}${a.createdAt?' on '+esc(a.createdAt):''}</div></div>
@@ -611,14 +619,14 @@ screens.statusDashboard=function(){
     const st=videoStats(v);
     let rs=Object.keys(st.rounds).sort((a,b)=>a-b).map(r=>`R${r}: ${st.rounds[r].fixed}/${st.rounds[r].logged} fixed`).join('<br>')||'No comments yet';
     if(st.peerCount)rs+=`<br><span class="small">(includes ${st.peerCount} peer comment${st.peerCount>1?'s':''})</span>`;
-    return `<tr><td><b>${recNumber(v)}</b></td><td>${esc(v.appName||'—')}</td><td>${esc(v.name)}</td><td>${v.durationSec?fmtTime(v.durationSec):'—'}</td><td>${rs}</td>
+    return `<tr${mineCls(v)}><td><b>${recNumber(v)}</b>${mineTag(v)}</td><td>${esc(v.appName||'—')}</td><td>${esc(v.name)}</td><td>${v.durationSec?fmtTime(v.durationSec):'—'}</td><td>${rs}</td>
     <td><span class="badge b-${v.status}">${statusLabel(v)}</span><br><span class="small">${esc(withWhomText(v))}</span></td>
     <td><div class="flexgap"><button class="secondary" data-action="openAuditTrail" data-id="${v.id}">Audit Trail</button>${rdvBtn(v)}
     ${v.status==='signed_off'&&!mgr?`<button class="secondary" data-action="openSignedOff" data-id="${v.id}">${currentUser.role==='reviewer'?'View / Rollback':'View'}</button>`:''}
     ${canEditOwnName(v)?`<button class="secondary" data-action="openEditName" data-id="${v.id}">Edit Name</button>`:''}
     ${mgr?`<button class="warn" data-action="openManage" data-id="${v.id}">Manage</button>`:''}</div></td></tr>`;
   }).join('');
-  shell('status',`<div class="page-head"><div><h2>All Videos — Status Overview</h2><div class="sub">Every video and its state, including archived signed-off videos.</div></div></div>
+  shell('status',`<div class="page-head"><div><h2>All Videos — Status Overview</h2><div class="sub">Every video and its state, including archived signed-off videos.${(currentUser.role==='developer'||currentUser.role==='peer')?' <span class="mine-badge">Mine</span> = entries you created.':''}</div></div></div>
   <div class="chips">${chips}</div>
   <div class="panel"><div class="filter-row" style="margin-bottom:0">
   <div><label>Application</label><select id="filterApp"><option value="">All</option>${apps.map(a=>`<option value="${esc(a)}" ${statusFilters.app===a?'selected':''}>${esc(a)}</option>`).join('')}</select></div>
@@ -783,7 +791,8 @@ screens.howto=function(){
   <li><b>Peer Reviewer</b> — first-level review and validation; can also add videos; cannot peer review a video they created or fixed.</li>
   <li><b>Reviewer</b> — logs main comments, accepts or rejects peer comments, validates fixes, signs off, can roll back a signed-off video.</li></ul>
   <h3>Left panel</h3><p><b>Queue</b> (your role's to-do list, shared by everyone with the role) · <b>All Videos</b> · <b>Applications</b> (progress bar per application; click one to see its videos) · <b>Team &amp; Roles</b> (Manager) · <b>Tools</b>: Smart Checklist, Export CSV, Move Images, Refresh.</p>
-  <h3>Applications and the RDV script link</h3><p>Only the Manager adds applications. When adding one, the Manager enters the <b>SharePoint link to the RDV script</b> (must start with <code>https://</code>; a warning appears if it does not look like SharePoint). <b>All videos under that application use the same link.</b> Everyone — Developer, Peer Reviewer, Reviewer and Manager — sees an <b>RDV Script ↗</b> button on the application page, in the queues, All Videos and the video screens; it opens in a new tab (the tool never contacts the link). The Manager can change it any time with <b>Set / Edit RDV Link</b> on the application page, and every video updates at once. Developers and peer reviewers do not enter links.</p>
+  <h3>Your own entries are highlighted</h3><p>When you are signed in as a Developer or Peer Reviewer, entries <b>you created</b> have a yellow row background, a gold left border and a <span class="mine-badge">Mine</span> tag — in the Queue, on Application pages and in All Videos — so you can tell them apart from other people's entries.</p>
+  <h3>Applications and the RDV script link</h3><p>Only the Manager adds applications. When adding one, the Manager enters the <b>SharePoint link to the RDV script</b> (must start with <code>https://</code>; a warning appears if it does not look like SharePoint). <b>All videos under that application use the same link.</b> Everyone sees an <b>RDV Script ↗</b> button on the application page, in the queues, All Videos and the video screens; it opens in a new tab (the tool never contacts the link). The Manager can change it any time with <b>Set / Edit RDV Link</b> on the application page, and every video updates at once. Developers and peer reviewers do not enter links.</p>
   <h3>Adding a video</h3><p>Developer, Peer Reviewer or Manager: <b>+ New Video</b> → choose the application, enter the name and optionally upload the MP4. It starts as Pending Peer Review. The creator can rename it; only the Manager changes the application.</p>
   <h3>Peer Reviewer</h3><p>Start Peer Review/Validation (locks it for you) → log comments by text or voice (tagged "Peer") → approve developer fixes or add follow-ups → <b>Peer Review Complete</b>: Send Back to Developer or Continue to Reviewer. During validation you see all Reviewer comments read-only, including accepted peer comments.</p>
   <h3>Developer</h3><p>Start Peer Fix / Start Fix → mark each comment Addressed or Can't Fix → complete, optionally upload the updated MP4 and release (goes to peer validation first).</p>
